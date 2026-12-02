@@ -6,6 +6,7 @@ export let config: VercelConfig = {
 	installCommand: "bun install",
 	buildCommand: "bun run build",
 	bunVersion: "1.x",
+	git: { deploymentEnabled: false },
 
 	rewrites: [
 		routes.rewrite("/app/(.*)", "/app/index.html"),
