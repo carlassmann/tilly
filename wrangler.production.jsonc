@@ -8,9 +8,11 @@
 	"workers_dev": true,
 	"preview_urls": false,
 	"routes": [
-		{ "pattern": "tilly.social/*", "zone_name": "tilly.social" },
-		{ "pattern": "www.tilly.social/*", "zone_name": "tilly.social" },
+		{ "pattern": "tilly.social", "custom_domain": true },
+		{ "pattern": "www.tilly.social", "custom_domain": true },
+		{ "pattern": "migration.tilly.social", "custom_domain": true },
 	],
+	"triggers": { "crons": ["0 * * * *"] },
 	"assets": {
 		"directory": "./dist",
 		"binding": "ASSETS",

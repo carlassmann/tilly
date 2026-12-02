@@ -12,11 +12,4 @@ export let config: VercelConfig = {
 		routes.rewrite("/plausible/(.*)", "https://plausible.io/$1"),
 		routes.rewrite("/api/event", "https://plausible.io/api/event"),
 	],
-
-	crons: [
-		{
-			path: "/api/push/deliver-notifications",
-			schedule: "0 * * * *",
-		},
-	],
 }
