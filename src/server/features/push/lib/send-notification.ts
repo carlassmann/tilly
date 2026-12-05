@@ -28,7 +28,6 @@ type NotificationPayload = {
 	titleMany?: string
 	body: string
 	icon: string
-	badge: string
 	url?: string
 	userId?: string
 }

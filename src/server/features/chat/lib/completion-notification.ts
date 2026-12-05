@@ -65,7 +65,6 @@ async function sendCompletionNotification(
 			title: t("server.push.assistantComplete.title"),
 			body: t("server.push.assistantComplete.body"),
 			icon: "/favicon.ico",
-			badge: "/favicon.ico",
 			url: "/app/assistant",
 			userId: user.id,
 		}
