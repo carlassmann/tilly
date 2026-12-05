@@ -38,7 +38,6 @@ function createLocalizedNotificationPayload(
 		titleMany: messages["server.push.dueReminders.titleMany"],
 		body: messages["server.push.dueReminders.body"],
 		icon: "/favicon.ico",
-		badge: "/favicon.ico",
 		url: "/app/reminders",
 		userId,
 	}
@@ -56,7 +55,6 @@ function createTestPayload(
 		title: t("server.push.test-title"),
 		body: t("server.push.test-body"),
 		icon: "/favicon.ico",
-		badge: "/favicon.ico",
 		url: "/app/settings",
 		userId,
 	}

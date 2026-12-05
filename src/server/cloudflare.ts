@@ -18,6 +18,11 @@ function createExports(manifest: SSRManifest) {
 			return Response.redirect(url, 307)
 		}
 		if (url.pathname === "/app" || url.pathname.startsWith("/app/")) {
+			// Serve real files such as the manifest and icons; fall back to the SPA shell
+			if (url.pathname !== "/app") {
+				let asset = await environment.ASSETS.fetch(url.href)
+				if (asset.status !== 404) return asset
+			}
 			url.pathname = "/app/"
 			return environment.ASSETS.fetch(url.href)
 		}
