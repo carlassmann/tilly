@@ -15,6 +15,7 @@
  *    - No match → clear stale cache, suppress notification
  */
 
+import { setCacheNameDetails } from "workbox-core"
 import {
 	cleanupOutdatedCaches,
 	createHandlerBoundToURL,
@@ -54,6 +55,9 @@ type NotificationPayload = {
 let sw = self
 let REMINDERS_CACHE = "tilly-reminders-v1"
 
+// Workbox's default is precache-v2. A new name refetches the manifest and icons
+// that older service workers precached as HTML, and cleanup drops the old cache.
+setCacheNameDetails({ precache: "precache-v3" })
 cleanupOutdatedCaches()
 precacheAndRoute(self.__WB_MANIFEST)
 
