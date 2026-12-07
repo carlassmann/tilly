@@ -25,6 +25,9 @@ const baseSettingsMessages = messages({
 	"settings.account.tier.label": "Plan",
 	"settings.account.tier.plus": "Tilly Plus",
 	"settings.account.tier.free": "Free",
+	"settings.account.giftedPlus.title": "Tilly Plus is on the house",
+	"settings.account.giftedPlus.description":
+		"Carl gifted you Plus. No subscription, no bills, just enjoy.",
 	"settings.account.requiresInternet":
 		"Account features require internet connection",
 	"settings.account.offlineDescription":
@@ -389,6 +392,9 @@ let deSettingsMessages = translate(baseSettingsMessages, {
 	"settings.account.tier.label": "Tarif",
 	"settings.account.tier.plus": "Tilly Plus",
 	"settings.account.tier.free": "Kostenlos",
+	"settings.account.giftedPlus.title": "Tilly Plus geht aufs Haus",
+	"settings.account.giftedPlus.description":
+		"Carl hat dir Plus geschenkt. Kein Abo, keine Rechnung, einfach genießen.",
 	"settings.account.requiresInternet":
 		"Kontofunktionen erfordern eine Internetverbindung",
 	"settings.account.offlineDescription":

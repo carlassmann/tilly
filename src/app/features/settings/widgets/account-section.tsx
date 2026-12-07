@@ -22,6 +22,8 @@ import {
 	sectionStackClass,
 } from "../lib/layout"
 import { PUBLIC_CLERK_ACCOUNTS_URL } from "astro:env/client"
+import { hasPlusFlag } from "#shared/lib/plus-flag"
+import { GiftedPlusCard } from "../parts/gifted-plus-card"
 
 export { AccountSection }
 
@@ -31,6 +33,8 @@ function AccountSection() {
 	let auth = useAuth()
 	let { user } = useUser()
 	let isOnline = useOnlineStatus()
+	let hasPlusPlan = auth.isLoaded && auth.has({ plan: "plus" })
+	let hasGiftedPlus = !hasPlusPlan && hasPlusFlag(user?.publicMetadata)
 
 	return (
 		<SettingsSection
@@ -93,13 +97,16 @@ function AccountSection() {
 								</SignOutButton>
 							</div>
 						</div>
-						{auth.isLoaded && auth.isSignedIn && (
+						{auth.isLoaded && auth.isSignedIn && hasGiftedPlus && (
+							<GiftedPlusCard />
+						)}
+						{auth.isLoaded && auth.isSignedIn && !hasGiftedPlus && (
 							<div>
 								<p className="mb-1 text-sm font-medium">
 									<T k="settings.account.tier.label" />
 								</p>
 								<p className="text-muted-foreground text-sm">
-									{auth.has({ plan: "plus" })
+									{hasPlusPlan
 										? t("settings.account.tier.plus")
 										: t("settings.account.tier.free")}
 								</p>

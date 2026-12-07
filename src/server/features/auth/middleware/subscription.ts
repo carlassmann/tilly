@@ -3,6 +3,7 @@ import { type User } from "@clerk/backend"
 import { PUBLIC_ENABLE_PAYWALL } from "astro:env/client"
 import { createMiddleware } from "hono/factory"
 import { clerkClient } from "../lib/clerk-client"
+import { hasPlusFlag } from "#shared/lib/plus-flag"
 
 export { requirePlus }
 
@@ -15,7 +16,7 @@ type SubscriptionStatus = {
 	tier: SubscriptionTier
 	isTrial: boolean
 	nextPaymentDate: Date | null
-	source: "remote" | "fallback"
+	source: "remote" | "fallback" | "flag"
 }
 
 type BillingSubscription = Awaited<
@@ -64,6 +65,16 @@ let requirePlus = createMiddleware<RequirePlusAppContext>(async (c, next) => {
 })
 
 async function getSubscriptionStatus(user: User): Promise<SubscriptionStatus> {
+	if (hasPlusFlag(user.publicMetadata)) {
+		return {
+			hasPlusAccess: true,
+			tier: "plus",
+			isTrial: false,
+			nextPaymentDate: null,
+			source: "flag",
+		}
+	}
+
 	let billingResult = await Result.tryPromise(() =>
 		clerkClient.billing.getUserBillingSubscription(user.id),
 	)
