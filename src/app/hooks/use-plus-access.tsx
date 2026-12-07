@@ -1,7 +1,8 @@
 import { createContext, use, type ReactNode } from "react"
-import { useAuth } from "@clerk/clerk-react"
+import { useAuth, useUser } from "@clerk/clerk-react"
 import { useOnlineStatus } from "#app/hooks/use-online-status"
 import { PUBLIC_ENABLE_PAYWALL } from "astro:env/client"
+import { hasPlusFlag } from "#shared/lib/plus-flag"
 
 export { useHasPlusAccess, ClerkPlusAccess, PlusAccess }
 export type { PlusAccessState }
@@ -25,6 +26,7 @@ function ClerkPlusAccess({ children }: { children: ReactNode }) {
 
 function useClerkPlusAccess(): PlusAccessState {
 	let clerkAuth = useAuth()
+	let { user } = useUser()
 	let isOnline = useOnlineStatus()
 
 	if (!PUBLIC_ENABLE_PAYWALL) return { hasPlusAccess: true, isLoading: false }
@@ -38,5 +40,7 @@ function useClerkPlusAccess(): PlusAccessState {
 	if (!clerkAuth.isLoaded) return { hasPlusAccess: false, isLoading: true }
 	if (!clerkAuth.isSignedIn) return { hasPlusAccess: false, isLoading: false }
 
-	return { hasPlusAccess: clerkAuth.has({ plan: "plus" }), isLoading: false }
+	let hasPlusAccess =
+		clerkAuth.has({ plan: "plus" }) || hasPlusFlag(user?.publicMetadata)
+	return { hasPlusAccess, isLoading: false }
 }
