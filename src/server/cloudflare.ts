@@ -4,6 +4,7 @@ import type { SSRManifest } from "astro"
 import { CRON_SECRET } from "astro:env/server"
 import { cronDeliveryApp } from "./features/push"
 import { runWithRequestWorkers } from "./lib/request-workers"
+import { setWorkersAIBinding, type WorkersAIBinding } from "./lib/chat-model"
 
 export { createExports }
 
@@ -12,6 +13,7 @@ type WorkerFetch = ReturnType<typeof createAstroExports>["default"]["fetch"]
 function createExports(manifest: SSRManifest) {
 	let astro = createAstroExports(manifest).default
 	let fetch: WorkerFetch = async (request, environment, context) => {
+		setWorkersAIBinding(environment.AI as WorkersAIBinding)
 		let url = new URL(request.url)
 		if (url.hostname === "tilly.social") {
 			url.hostname = "www.tilly.social"

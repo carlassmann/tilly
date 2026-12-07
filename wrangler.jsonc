@@ -13,6 +13,7 @@
 		{ "pattern": "migration.tilly.social", "custom_domain": true },
 	],
 	"triggers": { "crons": ["0 * * * *"] },
+	"ai": { "binding": "AI" },
 	"assets": {
 		"directory": "./dist",
 		"binding": "ASSETS",

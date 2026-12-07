@@ -83,9 +83,15 @@ export default defineConfig({
 	],
 	env: {
 		schema: {
-			AI_GATEWAY_API_KEY: envField.string({
+			CLOUDFLARE_ACCOUNT_ID: envField.string({
 				context: "server",
 				access: "secret",
+				optional: true,
+			}),
+			CLOUDFLARE_AI_API_TOKEN: envField.string({
+				context: "server",
+				access: "secret",
+				optional: true,
 			}),
 			CLERK_SECRET_KEY: envField.string({
 				context: "server",

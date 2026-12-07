@@ -75,21 +75,28 @@ To get Clerk credentials:
 	})
 	if (p.isCancel(clerkAccountsUrl)) return cancel()
 
-	p.log.step("Setting up Vercel AI Gateway...")
+	p.log.step("Setting up Cloudflare Workers AI...")
 
-	p.log.info(`Vercel AI Gateway provides unified access to AI models.
+	p.log
+		.info(`On Cloudflare Workers the chat uses the AI binding from wrangler.jsonc.
+Local development calls the Workers AI REST API instead.
 
-To get the API key:
-1. Go to https://vercel.com/dashboard
-2. Navigate to AI Gateway settings
-3. Create or copy your API key`)
+To get the credentials:
+1. Go to https://dash.cloudflare.com
+2. Copy your account ID
+3. Create an API token with the "Workers AI: Read" permission`)
 
-	let vercelAiGatewayKey = await p.text({
-		message: "AI_GATEWAY_API_KEY",
-		placeholder: "vai_...",
+	let cloudflareAccountId = await p.text({
+		message: "CLOUDFLARE_ACCOUNT_ID",
 		validate: v => (!v ? "Required" : undefined),
 	})
-	if (p.isCancel(vercelAiGatewayKey)) return cancel()
+	if (p.isCancel(cloudflareAccountId)) return cancel()
+
+	let cloudflareAiApiToken = await p.text({
+		message: "CLOUDFLARE_AI_API_TOKEN",
+		validate: v => (!v ? "Required" : undefined),
+	})
+	if (p.isCancel(cloudflareAiApiToken)) return cancel()
 
 	p.log.step("Optional settings...")
 
@@ -103,7 +110,8 @@ To get the API key:
 	if (p.isCancel(weeklyBudget)) return cancel()
 
 	let envContent = `# AI chat assistant
-AI_GATEWAY_API_KEY=${vercelAiGatewayKey}
+CLOUDFLARE_ACCOUNT_ID=${cloudflareAccountId}
+CLOUDFLARE_AI_API_TOKEN=${cloudflareAiApiToken}
 
 # Authentication
 CLERK_SECRET_KEY=${clerkSecretKey}
@@ -122,9 +130,9 @@ CRON_SECRET=${cronSecret}
 
 # AI usage limits
 WEEKLY_BUDGET=${weeklyBudget}
-INPUT_TOKEN_COST_PER_MILLION=0.10
-CACHED_INPUT_TOKEN_COST_PER_MILLION=0.025
-OUTPUT_TOKEN_COST_PER_MILLION=0.40
+INPUT_TOKEN_COST_PER_MILLION=0.30
+CACHED_INPUT_TOKEN_COST_PER_MILLION=0.006
+OUTPUT_TOKEN_COST_PER_MILLION=1.20
 MAX_REQUEST_TOKENS=32000
 
 # Paywall (false = all users get Plus features, useful for self-hosting)

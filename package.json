@@ -23,7 +23,6 @@
 		"deploy:cloudflare": "bun run build:cloudflare && wrangler deploy --profile carlassmann-holding"
 	},
 	"dependencies": {
-		"@ai-sdk/gateway": "3.0.110",
 		"@base-ui/react": "^1.4.1",
 		"@ccssmnn/intl": "^0.1.1",
 		"@clerk/backend": "^3.4.5",
@@ -65,6 +64,7 @@
 		"web-haptics": "^0.0.6",
 		"web-push": "^3.6.7",
 		"workbox-window": "^7.4.1",
+		"workers-ai-provider": "3.3.1",
 		"zod": "^4.4.3",
 		"zustand": "^5.0.13"
 	},

@@ -1,8 +1,7 @@
-import { createGateway } from "@ai-sdk/gateway"
 import { stepCountIs, streamText } from "ai"
-import { AI_GATEWAY_API_KEY } from "astro:env/server"
 import { clientTools, createServerTools } from "#shared/tools/tools"
 import { checkUsageLimits } from "#server/lib/chat-usage"
+import { getChatModel } from "#server/lib/chat-model"
 import { loadAndValidateMessages } from "../lib/load-messages"
 import { getUserWorker, getServerWorker } from "#server/lib/utils"
 import {
@@ -64,9 +63,7 @@ async function processChatMessage(
 
 				try {
 					let result = streamText({
-						model: createGateway({ apiKey: AI_GATEWAY_API_KEY })(
-							"openai/gpt-5.4-mini",
-						),
+						model: getChatModel(),
 						messages: modelMessages,
 						system: makeStaticSystemPrompt(),
 						tools: { ...clientTools, ...createServerTools(worker) },

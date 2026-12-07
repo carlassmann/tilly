@@ -1,4 +1,4 @@
-import { createGateway } from "@ai-sdk/gateway"
+import { createWorkersAI } from "workers-ai-provider"
 import { generateText, Output } from "ai"
 import { readFile, writeFile } from "fs/promises"
 import { z } from "zod"
@@ -75,7 +75,10 @@ async function translateInBatches(
 	entries: TranslatableEntry[],
 	targetLanguage: string,
 ): Promise<Map<string, string>> {
-	let gateway = createGateway({ apiKey: process.env.AI_GATEWAY_API_KEY })
+	let workersAI = createWorkersAI({
+		accountId: process.env.CLOUDFLARE_ACCOUNT_ID!,
+		apiKey: process.env.CLOUDFLARE_AI_API_TOKEN!,
+	})
 	let translations = new Map<string, string>()
 
 	let batches = createBatches(entries, 50)
@@ -92,7 +95,7 @@ async function translateInBatches(
 		}
 
 		let result = await generateText({
-			model: gateway("google/gemini-2.0-flash"),
+			model: workersAI("@cf/deepseek-ai/deepseek-v4.1-flash-1017"),
 			output: Output.object({
 				schema: z.object({
 					translations: z.object(schemaProperties),
