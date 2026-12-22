@@ -241,7 +241,7 @@ function mergeNotificationPayload(
 	let result = { ...base }
 	if (!eventData) return result
 
-	let parsed: unknown = null
+	let parsed: unknown
 	try {
 		parsed = eventData.json()
 	} catch {

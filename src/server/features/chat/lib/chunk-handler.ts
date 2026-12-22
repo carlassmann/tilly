@@ -10,7 +10,7 @@ function createChunkHandler() {
 	return function handleChunk(
 		chunk: TextStreamPart<ToolSet>,
 	): { message: TillyUIMessage; insertMode: "append" | "replace" } | null {
-		let insertMode: "append" | "replace" = "replace"
+		let insertMode: "append" | "replace"
 
 		if (chunk.type === "text-delta") {
 			if (!currentAssistantMessage) {

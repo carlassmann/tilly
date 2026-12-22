@@ -4,6 +4,7 @@ import tsparser from "@typescript-eslint/parser"
 import reactHooks from "eslint-plugin-react-hooks"
 import react from "eslint-plugin-react"
 import globals from "globals"
+import { version as reactVersion } from "react"
 import astro from "eslint-plugin-astro"
 import architecture from "eslint-plugin-architecture"
 
@@ -74,7 +75,7 @@ export default [
 			...reactRules,
 			...commonRules,
 		},
-		settings: { react: { version: "detect" } },
+		settings: { react: { version: reactVersion } },
 	},
 	...astro.configs.recommended,
 	{
