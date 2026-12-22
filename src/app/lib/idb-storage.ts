@@ -8,7 +8,7 @@ type StorageValue<T> = {
 }
 
 export function createIdbStorage<T>(
-	schema: z.ZodSchema<T>,
+	schema: z.ZodType<T>,
 	initialState: T,
 	version: number = 1,
 ): PersistStorage<T> {

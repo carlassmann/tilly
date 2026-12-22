@@ -5,11 +5,7 @@ import type { TillyUIMessage, ToolSet } from "#shared/tools/tools"
 export { createChunkHandler }
 
 type ChunkTypesToIgnore =
-	| "source"
-	| "reasoning-delta"
-	| "tool-input-start"
-	| "tool-input-delta"
-	| "raw"
+	"source" | "reasoning-delta" | "tool-input-start" | "tool-input-delta" | "raw"
 
 function createChunkHandler() {
 	let currentAssistantMessage: TillyUIMessage | null = null

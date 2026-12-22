@@ -82,8 +82,7 @@ async function handlePermanentlyDeletePerson(
 	}
 
 	let root = (me as { root?: unknown }).root as
-		| { people?: unknown; inactivePeople?: unknown }
-		| undefined
+		{ people?: unknown; inactivePeople?: unknown } | undefined
 	if (root?.people) removeCoListRefsById(root.people, person.$jazz.id)
 	if (root?.inactivePeople) {
 		removeCoListRefsById(root.inactivePeople, person.$jazz.id)

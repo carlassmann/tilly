@@ -1,4 +1,8 @@
-import { createRootRouteWithContext, Outlet } from "@tanstack/react-router"
+import {
+	createRootRouteWithContext,
+	Outlet,
+	type ErrorComponentProps,
+} from "@tanstack/react-router"
 import { co } from "jazz-tools"
 import { UserAccount } from "#shared/schema/user"
 
@@ -38,13 +42,13 @@ function RootComponent() {
 	)
 }
 
-function ErrorComponent({ error }: { error?: Error }) {
+function ErrorComponent({ error }: ErrorComponentProps) {
 	let t = useIntl()
 	let locale = useLocale()
 
 	return (
 		<ErrorUI
-			error={error}
+			error={error instanceof Error ? error : new Error(String(error))}
 			title={<T k="error.title" />}
 			description={<T k="error.description" />}
 			feedbackLink={
