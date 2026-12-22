@@ -1,5 +1,5 @@
 import { createContext, use, type ReactNode } from "react"
-import { useAuth, useUser } from "@clerk/clerk-react"
+import { useAuth, useUser } from "@clerk/react"
 import { useOnlineStatus } from "#app/hooks/use-online-status"
 import { PUBLIC_ENABLE_PAYWALL } from "astro:env/client"
 import { hasPlusFlag } from "#shared/lib/plus-flag"

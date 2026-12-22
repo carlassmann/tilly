@@ -1,4 +1,4 @@
-import { ClerkProvider, useClerk } from "@clerk/clerk-react"
+import { ClerkProvider, useClerk } from "@clerk/react"
 import { JazzReactProviderWithClerk, useAccount } from "jazz-tools/react"
 import { RouterProvider, createRouter } from "@tanstack/react-router"
 import { LayoutGroup } from "motion/react"

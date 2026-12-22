@@ -1,4 +1,4 @@
-import { SignInButton, SignUpButton } from "@clerk/clerk-react"
+import { SignInButton, SignUpButton } from "@clerk/react"
 import { Link } from "@tanstack/react-router"
 import { Button } from "#shared/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "#shared/ui/avatar"

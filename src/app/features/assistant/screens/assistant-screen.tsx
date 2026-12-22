@@ -1,4 +1,4 @@
-import { useAuth } from "@clerk/clerk-react"
+import { useAuth } from "@clerk/react"
 import { useHasPlusAccess } from "#app/hooks/use-plus-access"
 import { AssistantLayout } from "../parts/assistant-layout"
 import { AssistantLoading } from "../parts/assistant-loading"
