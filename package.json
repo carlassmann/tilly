@@ -23,6 +23,7 @@
 		"deploy:cloudflare": "bun run build:cloudflare && cf deploy --prebuilt --profile carlassmann-holding"
 	},
 	"dependencies": {
+		"@ai-sdk/provider": "^4.0.22",
 		"@base-ui/react": "^1.10.0",
 		"@ccssmnn/intl": "^0.1.1",
 		"@clerk/backend": "^3.41.0",
@@ -36,7 +37,8 @@
 		"@tanstack/react-router": "^1.171.0",
 		"@tanstack/react-virtual": "^3.15.4",
 		"@vercel/config": "^0.16.5",
-		"ai": "6.0.175",
+		"agents": "^0.38.0",
+		"ai": "^7.1.17",
 		"astro": "^7.5.3",
 		"better-result": "^3.0.1",
 		"class-variance-authority": "^0.7.1",
@@ -64,7 +66,6 @@
 		"web-haptics": "^0.0.6",
 		"web-push": "^4.0.0",
 		"workbox-window": "^7.4.1",
-		"workers-ai-provider": "3.3.1",
 		"zod": "^4.6.7",
 		"zustand": "^5.1.1"
 	},

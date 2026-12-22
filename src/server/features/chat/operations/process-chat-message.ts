@@ -1,4 +1,4 @@
-import { stepCountIs, streamText } from "ai"
+import { isStepCount, streamText } from "ai"
 import { clientTools, createServerTools } from "#shared/tools/tools"
 import { checkUsageLimits } from "#server/lib/chat-usage"
 import { getChatModel } from "#server/lib/chat-model"
@@ -65,16 +65,16 @@ async function processChatMessage(
 					let result = streamText({
 						model: getChatModel(),
 						messages: modelMessages,
-						system: makeStaticSystemPrompt(),
+						instructions: makeStaticSystemPrompt(),
 						tools: { ...clientTools, ...createServerTools(worker) },
-						stopWhen: stepCountIs(100),
+						stopWhen: isStepCount(100),
 						abortSignal: abortController.signal,
 						onChunk: async event => {
 							let update = handleChunk(event.chunk)
 							if (update) persistChunkUpdate(assistant, update)
 						},
-						onFinish: async finishResult => {
-							await recordUsage(user, worker, finishResult)
+						onEnd: async endResult => {
+							await recordUsage(user, worker, endResult.finalStep.usage)
 							await sendCompletionNotification(user, worker, logger)
 							assistant.$jazz.set("submittedAt", undefined)
 							assistant.$jazz.set("abortRequestedAt", undefined)

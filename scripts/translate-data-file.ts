@@ -1,4 +1,4 @@
-import { createWorkersAI } from "workers-ai-provider"
+import { createAI } from "agents/models/ai-sdk"
 import { generateText, Output } from "ai"
 import { readFile, writeFile } from "fs/promises"
 import { z } from "zod"
@@ -75,9 +75,10 @@ async function translateInBatches(
 	entries: TranslatableEntry[],
 	targetLanguage: string,
 ): Promise<Map<string, string>> {
-	let workersAI = createWorkersAI({
+	let workersAI = createAI({
+		collectLog: false,
 		accountId: process.env.CLOUDFLARE_ACCOUNT_ID!,
-		apiKey: process.env.CLOUDFLARE_AI_API_TOKEN!,
+		apiToken: process.env.CLOUDFLARE_AI_API_TOKEN!,
 	})
 	let translations = new Map<string, string>()
 
