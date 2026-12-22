@@ -1,19 +1,24 @@
 import "jazz-tools/load-edge-wasm"
-import { createExports as createAstroExports } from "@astrojs/cloudflare/entrypoints/server.js"
-import type { SSRManifest } from "astro"
+import { handle } from "@astrojs/cloudflare/handler"
 import { CRON_SECRET } from "astro:env/server"
 import { cronDeliveryApp } from "./features/push"
 import { runWithRequestWorkers } from "./lib/request-workers"
 import { setWorkersAIBinding, type WorkersAIBinding } from "./lib/chat-model"
 
-export { createExports }
+type Environment = {
+	AI: WorkersAIBinding
+	ASSETS: { fetch: (url: string) => Promise<Response> }
+}
 
-type WorkerFetch = ReturnType<typeof createAstroExports>["default"]["fetch"]
+type WorkerContext = { waitUntil: (task: Promise<unknown>) => void }
 
-function createExports(manifest: SSRManifest) {
-	let astro = createAstroExports(manifest).default
-	let fetch: WorkerFetch = async (request, environment, context) => {
-		setWorkersAIBinding(environment.AI as WorkersAIBinding)
+export default {
+	async fetch(
+		request: Request,
+		environment: Environment,
+		context: WorkerContext,
+	): Promise<Response> {
+		setWorkersAIBinding(environment.AI)
 		let url = new URL(request.url)
 		if (url.hostname === "tilly.social") {
 			url.hostname = "www.tilly.social"
@@ -54,11 +59,11 @@ function createExports(manifest: SSRManifest) {
 			return globalThis.fetch(new Request(forwarded, { redirect: "manual" }))
 		}
 		return runWithRequestWorkers(
-			() => astro.fetch(request, environment, context),
+			() => handle(request, environment, context),
 			task => context.waitUntil(task),
 		)
-	}
-	async function scheduled() {
+	},
+	async scheduled() {
 		let response = await runWithRequestWorkers(async () =>
 			cronDeliveryApp.request("https://tilly.social/deliver-notifications", {
 				headers: { authorization: `Bearer ${CRON_SECRET}` },
@@ -67,6 +72,5 @@ function createExports(manifest: SSRManifest) {
 		await response.text()
 		if (!response.ok)
 			throw new Error(`Notification job failed: ${response.status}`)
-	}
-	return { default: { fetch, scheduled } }
+	},
 }

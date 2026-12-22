@@ -24,7 +24,7 @@ const config: KnipConfig = {
 		"@testing-library/jest-dom",
 		"@testing-library/react",
 		"@vercel/config",
-		"babel-plugin-react-compiler",
+		"oxc-transform-react",
 		"cmdk",
 		"tsx",
 		"vercel",

@@ -282,6 +282,7 @@ export default [
 			"vercel.ts",
 			".vercel/",
 			".astro/",
+			".cloudflare/",
 		],
 	},
 ]

@@ -1,6 +1,7 @@
 .astro
 .vercel
 .wrangler/
+.cloudflare/
 .dev.vars*
 .tanstack
 .claude
