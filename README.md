@@ -51,7 +51,7 @@ The setup script (`bun scripts/setup.ts`) auto-generates most credentials and pr
 **You need to provide:**
 
 - **Clerk keys** - Authentication (create free account at clerk.com)
-- **Google Gemini API key** - For Tilly Chat assistant (get from aistudio.google.com)
+- **Cloudflare account ID and API token** - For Tilly Chat, with the "Workers AI: Read" permission (dash.cloudflare.com)
 
 ## Architecture
 
@@ -61,8 +61,8 @@ Tilly is a **React PWA** built with:
 - **API Endpoints**: Astro serving marketing pages + Hono API routes
 - **Database**: [Jazz](https://jazz.tools) - Client-side encrypted, distributed, offline-first, collaborative (keys managed via Clerk for multi-device use)
 - **Auth**: Clerk
-- **AI**: AI SDK with Google
-- **Deployment**: Vercel
+- **AI**: AI SDK with Cloudflare Workers AI
+- **Deployment**: Cloudflare Workers
 
 **Key Design**: Single Astro dev server hosts marketing site, PWA, and API routes together.
 
@@ -79,18 +79,30 @@ Tilly is a **React PWA** built with:
 ```bash
 bunx jazz-run sync   # Start local sync server (keep running)
 bun dev              # Start dev server (in another terminal)
-bun build            # Build for production
+bun run build        # Build for production (Cloudflare)
 bun check            # TypeScript compilation check
 ```
 
 ## Self-Hosting
 
-Deploy to Vercel with your own:
+Deploy to Cloudflare Workers with your own:
 
 - Clerk account (authentication)
 - Jazz sync server (database)
-- Google Gemini API key (assistant)
+- Cloudflare account (hosting and assistant)
 - VAPID keys (push notifications)
+
+1. In `cloudflare.config.ts`, replace `accountId`, `name` and `domains` with your
+   own. `src/server/cloudflare.ts` redirects `tilly.social` to `www`; adapt or
+   remove that redirect.
+2. Set the `PUBLIC_*` variables from `astro.config.ts` in the build environment.
+3. Add every `bindings.secret()` from `cloudflare.config.ts` as a Worker secret.
+4. Run `bun run build`, then `bunx cf deploy --prebuilt`.
+
+`bun run build:node` builds a standalone Node server instead. There you need
+`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` for the assistant, and an
+hourly job that calls `/api/push/deliver-notifications` with
+`Authorization: Bearer <CRON_SECRET>` for reminders.
 
 ## Contributing
 
@@ -102,10 +114,10 @@ Report suspected vulnerabilities privately by emailing [assmann@hey.com](mailto:
 
 ## Cloudflare hosting
 
-`bun run build:cloudflare` selects the Cloudflare adapter; other builds retain
-the existing Vercel or Node adapter. `cloudflare.config.ts` holds the Worker's
-name, domains, bindings and hourly cron trigger. `bun run deploy:cloudflare`
-builds and deploys it to production.
+`bun run build` uses the Cloudflare adapter; `bun dev` and `bun run build:node`
+use the Node adapter. `cloudflare.config.ts` holds the Worker's name, domains,
+bindings and hourly cron trigger. `bun run deploy:cloudflare` builds and deploys
+it to production.
 
 The Worker preserves app deep links and the Plausible proxy. Jazz workers belong
 to one request and stay open until streaming chat ends or is cancelled. Server
@@ -118,9 +130,6 @@ wildcard and Clerk DNS records unchanged.
 
 GitHub `main` builds automatically in Cloudflare with the build command
 `bun run build:cloudflare` and the deploy command `bunx cf deploy --prebuilt`.
-
-Keep Vercel available for rollback. Never enable the Vercel cron and the
-Cloudflare trigger together.
 
 written with gpt-6.1-sol in Codex (T3 Code)
 

@@ -1,5 +1,4 @@
 .astro
-.vercel
 .wrangler/
 .cloudflare/
 .dev.vars*

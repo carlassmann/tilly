@@ -280,8 +280,6 @@ export default [
 			"node_modules/",
 			"*.config.{js,mjs,ts}",
 			"*.setup.ts",
-			"vercel.ts",
-			".vercel/",
 			".astro/",
 			".cloudflare/",
 		],

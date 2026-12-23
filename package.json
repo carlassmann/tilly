@@ -5,10 +5,9 @@
 	"scripts": {
 		"dev": "astro dev",
 		"dev:sync": "bunx jazz-run sync",
-		"build": "astro build",
-		"build:prod": "astro build",
-		"build:node": "ASTRO_ADAPTER=node astro build",
-		"preview": "ASTRO_ADAPTER=node dotenv -e .env -- astro preview",
+		"build": "bun run build:cloudflare",
+		"build:node": "astro build",
+		"preview": "dotenv -e .env -- astro preview",
 		"check": "concurrently -n Astro,Prettier,ESLint,Knip \"astro check\" \"prettier --check .\" \"eslint . --ext .ts,.tsx,.js,.jsx,.astro\" \"knip --no-config-hints\"",
 		"format": "prettier -w .",
 		"lint": "eslint . --ext .js,.jsx,.ts,.tsx,.astro",
@@ -36,7 +35,6 @@
 		"@tailwindcss/typography": "^0.5.20",
 		"@tanstack/react-router": "^1.171.0",
 		"@tanstack/react-virtual": "^3.15.4",
-		"@vercel/config": "^0.16.5",
 		"agents": "^0.38.0",
 		"ai": "^7.1.17",
 		"astro": "^7.5.3",
@@ -75,7 +73,6 @@
 		"@astrojs/node": "^11.2.2",
 		"@astrojs/react": "^7.1.11",
 		"@astrojs/ts-plugin": "^1.11.1",
-		"@astrojs/vercel": "^12.0.3",
 		"@clack/prompts": "^1.9.0",
 		"@eslint/js": "^10",
 		"@fontsource/inter": "^5.3.2",
@@ -126,9 +123,7 @@
 		"css-select": "^7.0.0",
 		"css-what": "^8.1.0",
 		"domutils": "^4.1.0",
-		"path-to-regexp": "^6.3.0",
 		"postcss-selector-parser": "^7.2.1",
-		"tar": "^8.0.2",
 		"zod": "^4.6.7"
 	}
 }

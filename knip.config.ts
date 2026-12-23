@@ -23,7 +23,6 @@ const config: KnipConfig = {
 		"@tanstack/router-cli",
 		"@testing-library/jest-dom",
 		"@testing-library/react",
-		"@vercel/config",
 		"oxc-transform-react",
 		"cmdk",
 		"tsx",

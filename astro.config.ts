@@ -4,20 +4,17 @@ import { AstroPWAIntegration } from "@vite-pwa/astro"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackRouter } from "@tanstack/router-plugin/vite"
 
-import vercel from "@astrojs/vercel"
 import cloudflare from "@astrojs/cloudflare"
 import node from "@astrojs/node"
 
-let useNodeAdapter = process.env.ASTRO_ADAPTER === "node"
 let useCloudflareAdapter = process.env.ASTRO_ADAPTER === "cloudflare"
-let runtimeAdapter = useNodeAdapter
-	? node({ mode: "standalone" })
-	: useCloudflareAdapter
-		? cloudflare({
-				imageService: "compile",
-				prerenderEnvironment: "node",
-			})
-		: vercel()
+// Local dev uses Node too, because the Cloudflare AI binding needs a login
+let runtimeAdapter = useCloudflareAdapter
+	? cloudflare({
+			imageService: "compile",
+			prerenderEnvironment: "node",
+		})
+	: node({ mode: "standalone" })
 
 // `work` serves the dev server on per-workspace URLs (e.g. over the tailnet)
 // and passes them in WORK_URLS.
