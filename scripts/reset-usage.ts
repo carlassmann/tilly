@@ -118,8 +118,7 @@ async function resetAllUsage() {
 
 			// Get usage tracking ID from user metadata
 			let usageTrackingId = user.unsafeMetadata?.usageTrackingId as
-				| string
-				| undefined
+				string | undefined
 
 			if (!usageTrackingId) {
 				console.log(`  ⏭️  No usage tracking found, skipping`)

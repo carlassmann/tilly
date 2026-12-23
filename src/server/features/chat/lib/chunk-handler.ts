@@ -4,29 +4,13 @@ import type { TillyUIMessage, ToolSet } from "#shared/tools/tools"
 
 export { createChunkHandler }
 
-type ChunkTypesToIgnore =
-	| "source"
-	| "reasoning-delta"
-	| "tool-input-start"
-	| "tool-input-delta"
-	| "raw"
-
 function createChunkHandler() {
 	let currentAssistantMessage: TillyUIMessage | null = null
 
 	return function handleChunk(
-		chunk: Extract<
-			TextStreamPart<ToolSet>,
-			{ type: "text-delta" | "tool-call" | "tool-result" | ChunkTypesToIgnore }
-		>,
+		chunk: TextStreamPart<ToolSet>,
 	): { message: TillyUIMessage; insertMode: "append" | "replace" } | null {
-		if (chunk.type === "raw") return null
-		if (chunk.type === "tool-input-start") return null
-		if (chunk.type === "tool-input-delta") return null
-		if (chunk.type === "reasoning-delta") return null
-		if (chunk.type === "source") return null
-
-		let insertMode: "append" | "replace" = "replace"
+		let insertMode: "append" | "replace"
 
 		if (chunk.type === "text-delta") {
 			if (!currentAssistantMessage) {
@@ -119,7 +103,6 @@ function createChunkHandler() {
 			return { message: currentAssistantMessage, insertMode }
 		}
 
-		chunk satisfies never
 		return null
 	}
 }

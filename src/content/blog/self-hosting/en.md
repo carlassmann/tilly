@@ -10,6 +10,8 @@ author:
   avatar: "/images/avatars/carl.webp"
 ---
 
+> **Update, December 2026:** Tilly now runs on Cloudflare Workers, and the assistant uses Cloudflare Workers AI instead of Gemini. The Vercel and Gemini steps below no longer work with the current code. Follow the [self-hosting section in the README](https://github.com/carlassmann/tilly#self-hosting) instead. Setting up Clerk and Jazz and moving your data still work as described here.
+
 Tilly is open source because I believe personal software like this should never hold your data hostage. I also think Tilly feels really good to use, and I want to show how easy it is to run your own instance and migrate your data over.
 
 ## Why Self-Host?
