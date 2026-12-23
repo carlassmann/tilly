@@ -27,7 +27,6 @@ const config: KnipConfig = {
 		"oxc-transform-react",
 		"cmdk",
 		"tsx",
-		"vercel",
 		"workbox-strategies",
 		"workbox-window",
 	],
