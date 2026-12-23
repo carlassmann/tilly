@@ -74,7 +74,7 @@ async function processChatMessage(
 							if (update) persistChunkUpdate(assistant, update)
 						},
 						onEnd: async endResult => {
-							await recordUsage(user, worker, endResult.finalStep.usage)
+							await recordUsage(user, worker, endResult.usage)
 							await sendCompletionNotification(user, worker, logger)
 							assistant.$jazz.set("submittedAt", undefined)
 							assistant.$jazz.set("abortRequestedAt", undefined)
