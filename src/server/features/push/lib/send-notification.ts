@@ -26,6 +26,7 @@ type NotificationPayload = {
 	icon: string
 	url?: string
 	userId?: string
+	isTest?: boolean
 }
 
 async function sendNotificationToDevice(

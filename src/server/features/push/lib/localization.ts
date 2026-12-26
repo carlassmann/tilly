@@ -57,5 +57,6 @@ function createTestPayload(
 		icon: "/favicon.ico",
 		url: "/app/settings",
 		userId,
+		isTest: true,
 	}
 }
