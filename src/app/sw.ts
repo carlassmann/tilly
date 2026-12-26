@@ -12,6 +12,7 @@
  * 3. When user signs out, reminders sync stops → cache becomes stale
  * 4. On push, we check if payload.userId matches reminders cache key
  *    - Match + has due reminders → show notification
+ *    - Match + not a reminder (e.g. assistant finished) → show notification
  *    - No match → clear stale cache, suppress notification
  */
 
@@ -126,7 +127,7 @@ async function validateAuthAndShowNotification(
 	}
 
 	let count = getDueReminderCount(cached.reminders, cached.todayStr)
-	if (count === 0) {
+	if (isReminderNotification(notificationData) && count === 0) {
 		return
 	}
 
@@ -135,6 +136,12 @@ async function validateAuthAndShowNotification(
 	}
 
 	await showNotification(notificationData, count)
+}
+
+function isReminderNotification(
+	notificationData: NotificationPayload,
+): boolean {
+	return notificationData.titleMany !== undefined
 }
 
 async function showNotification(

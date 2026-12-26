@@ -66,7 +66,8 @@ async function sendCompletionNotification(
 			body: t("server.push.assistantComplete.body"),
 			icon: "/favicon.ico",
 			url: "/app/assistant",
-			userId: user.id,
+			// The service worker compares this with the signed-in Jazz account
+			userId: worker.$jazz.id,
 		}
 
 		logger(`Sending completion notification to ${devices.length} devices`)
