@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router"
-import { SignInButton, SignUpButton } from "@clerk/clerk-react"
+import { SignInButton, SignUpButton } from "@clerk/react"
 import { T } from "#shared/intl/setup"
 import { ExclamationTriangle } from "react-bootstrap-icons"
 import { Button } from "#shared/ui/button"

@@ -1,1 +1,1 @@
-export { IntlProvider, useIntl, T } from "./setup"
+export { useIntl, T } from "./setup"

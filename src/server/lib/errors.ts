@@ -2,37 +2,37 @@ import { TaggedError } from "better-result"
 
 export class WorkerTimeout extends TaggedError("WorkerTimeout")<{
 	message: string
-}>() {}
+}> {}
 
 export class UsageLimitExceeded extends TaggedError("UsageLimitExceeded")<{
 	message: string
-}>() {}
+}> {}
 
 export class InputTooLarge extends TaggedError("InputTooLarge")<{
 	message: string
 	overflow: number
-}>() {}
+}> {}
 
 export class EmptyMessages extends TaggedError("EmptyMessages")<{
 	message: string
-}>() {}
+}> {}
 
 export class NotFound extends TaggedError("NotFound")<{
 	message: string
-}>() {}
+}> {}
 
 export class SendFailed extends TaggedError("SendFailed")<{
 	message: string
 	shouldRemove: boolean
-}>() {}
+}> {}
 
 export class SyncFailed extends TaggedError("SyncFailed")<{
 	message: string
-}>() {}
+}> {}
 
 export class ServerError extends TaggedError("ServerError")<{
 	message: string
-}>() {}
+}> {}
 
 type DomainError =
 	| WorkerTimeout

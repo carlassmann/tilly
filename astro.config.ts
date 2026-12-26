@@ -1,23 +1,20 @@
 import { defineConfig, envField } from "astro/config"
 import react from "@astrojs/react"
-import pwa from "@vite-pwa/astro"
+import { AstroPWAIntegration } from "@vite-pwa/astro"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackRouter } from "@tanstack/router-plugin/vite"
 
-import vercel from "@astrojs/vercel"
 import cloudflare from "@astrojs/cloudflare"
 import node from "@astrojs/node"
 
-let useNodeAdapter = process.env.ASTRO_ADAPTER === "node"
-let runtimeAdapter = useNodeAdapter
-	? node({ mode: "standalone" })
-	: process.env.ASTRO_ADAPTER === "cloudflare"
-		? cloudflare({
-				imageService: "compile",
-				platformProxy: { enabled: false },
-				workerEntryPoint: { path: "./src/server/cloudflare.ts" },
-			})
-		: vercel()
+let useCloudflareAdapter = process.env.ASTRO_ADAPTER === "cloudflare"
+// Local dev uses Node too, because the Cloudflare AI binding needs a login
+let runtimeAdapter = useCloudflareAdapter
+	? cloudflare({
+			imageService: "compile",
+			prerenderEnvironment: "node",
+		})
+	: node({ mode: "standalone" })
 
 // `work` serves the dev server on per-workspace URLs (e.g. over the tailnet)
 // and passes them in WORK_URLS.
@@ -36,13 +33,19 @@ function workHosts(): string[] {
 export default defineConfig({
 	output: "server",
 	adapter: runtimeAdapter,
+	// The Cloudflare adapter would otherwise provision a KV namespace on deploy
+	session: false,
+	// The PWA integration writes the service worker here, but does not see the
+	// output directory the Cloudflare adapter picks
+	build: useCloudflareAdapter
+		? { client: "../.cloudflare/output/v1/workers/default/assets/" }
+		: {},
 	devToolbar: { enabled: false },
 	i18n: {
 		locales: ["en", "de"],
 		defaultLocale: "en",
-		routing: {
-			prefixDefaultLocale: false,
-		},
+		// src/middleware.ts picks the locale; every page has a locale prefix
+		routing: "manual",
 	},
 	vite: {
 		server: {
@@ -59,25 +62,21 @@ export default defineConfig({
 		] as any,
 	},
 	integrations: [
-		react({ babel: { plugins: ["babel-plugin-react-compiler"] } }),
-		pwa({
+		react({ compiler: true }),
+		AstroPWAIntegration({
 			registerType: "prompt",
-			strategies: "injectManifest",
-			srcDir: "src/app",
-			filename: "sw.ts",
+			strategies: "buildSW",
+			filename: "sw.js",
 			manifest: false,
-			injectManifest: {
-				maximumFileSizeToCacheInBytes: 5_000_000,
+			maximumFileSizeToCacheInBytes: 5_000_000,
+			buildSW: {
+				swSrc: "src/app/sw.ts",
 				globPatterns: [
 					"_astro/**/*",
 					"app/**/*.{css,html,ico,js,json,png,svg,txt,webp,woff2}",
 					"favicon.ico",
 				],
 				globIgnores: ["**/images/**", "**/videos/**"],
-			},
-			workbox: {
-				cleanupOutdatedCaches: true,
-				navigateFallback: null,
 			},
 		}),
 	],

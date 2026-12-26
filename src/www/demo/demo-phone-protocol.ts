@@ -43,9 +43,7 @@ let phoneMessageSchema = z.discriminatedUnion("type", [
 ])
 
 type PhoneMessage =
-	| { type: "ready" }
-	| { type: "visitor" }
-	| { type: "scroll"; deltaY: number }
+	{ type: "ready" } | { type: "visitor" } | { type: "scroll"; deltaY: number }
 
 function phoneMessage(message: PhoneMessage) {
 	return { source, ...message }

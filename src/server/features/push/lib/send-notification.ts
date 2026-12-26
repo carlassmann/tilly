@@ -1,17 +1,13 @@
 import { PUBLIC_VAPID_KEY } from "astro:env/client"
 import { VAPID_PRIVATE_KEY } from "astro:env/server"
 import { Result } from "better-result"
-import webpush from "web-push"
+import { sendNotification, setVapidDetails } from "web-push"
 import { SendFailed } from "#server/lib/errors"
 
 export { sendNotificationToDevice }
 export type { PushDevice, NotificationPayload }
 
-webpush.setVapidDetails(
-	"mailto:support@tilly.app",
-	PUBLIC_VAPID_KEY,
-	VAPID_PRIVATE_KEY,
-)
+setVapidDetails("mailto:support@tilly.app", PUBLIC_VAPID_KEY, VAPID_PRIVATE_KEY)
 
 type PushDevice = {
 	isEnabled: boolean
@@ -38,7 +34,7 @@ async function sendNotificationToDevice(
 ): Promise<Result<void, SendFailed>> {
 	return Result.tryPromise({
 		try: () =>
-			webpush.sendNotification(
+			sendNotification(
 				{
 					endpoint: device.endpoint,
 					keys: {

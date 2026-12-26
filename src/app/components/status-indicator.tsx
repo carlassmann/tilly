@@ -4,7 +4,7 @@ import {
 	Check,
 	ExclamationTriangleFill,
 } from "react-bootstrap-icons"
-import { useAuth, SignInButton } from "@clerk/clerk-react"
+import { useAuth, SignInButton } from "@clerk/react"
 import { toast } from "sonner"
 
 import { Button } from "#shared/ui/button"

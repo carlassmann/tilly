@@ -26,7 +26,7 @@ vi.mock("../operations/deliver-notifications", async () => {
 // Regression test for the /push mount composition in src/server/main.ts:
 // multiple apps share the /push mount path, so middleware registered with
 // `use("*")` in one app would run for every other app's routes. The cron
-// endpoint must be reachable with only the bearer secret — Vercel's cron
+// endpoint must be reachable with only the bearer secret — a cron job
 // cannot provide Jazz auth.
 describe("push route composition", () => {
 	let app = new Hono()

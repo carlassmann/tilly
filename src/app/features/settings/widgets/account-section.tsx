@@ -4,7 +4,7 @@ import {
 	SignOutButton,
 	useAuth,
 	useUser,
-} from "@clerk/clerk-react"
+} from "@clerk/react"
 import { useIsAuthenticated } from "jazz-tools/react"
 import { Button } from "#shared/ui/button"
 import { T, useIntl } from "#shared/intl/setup"

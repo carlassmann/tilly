@@ -78,7 +78,7 @@ To get Clerk credentials:
 	p.log.step("Setting up Cloudflare Workers AI...")
 
 	p.log
-		.info(`On Cloudflare Workers the chat uses the AI binding from wrangler.jsonc.
+		.info(`On Cloudflare Workers the chat uses the AI binding from cloudflare.config.ts.
 Local development calls the Workers AI REST API instead.
 
 To get the credentials:
