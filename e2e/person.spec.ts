@@ -58,20 +58,25 @@ test("person actions, list membership, edit Undo and trash restore", async ({
 	})
 	const actions = page.getByTestId(testIds.person.actionsTrigger)
 	const dialog = page.getByRole("dialog")
+	const dismiss = async () => {
+		// Jazz updates the visible summary before confirming local storage.
+		await expect(dialog.getByRole("button", { name: "Close" })).toBeEnabled()
+		await page.keyboard.press("Escape")
+		await expect(dialog).toHaveCount(0)
+	}
 	const choose = async (name: string) =>
 		dialog.getByRole("button", { name, exact: true }).click()
 	await actions.click()
 	await choose("Share")
 	await expect(dialog.getByRole("button", { name: "Sign In" })).toBeVisible()
-	await page.keyboard.press("Escape")
+	await dismiss()
 	await actions.click()
 	await choose("Manage Lists")
 	await choose("Remove")
 	await expect(page.getByTestId(testIds.person.detailSummary)).toHaveText(
 		"Designer",
 	)
-	await page.keyboard.press("Escape")
-	await expect(dialog).toHaveCount(0)
+	await dismiss()
 	await updatePerson(page, { personId: id, name: "Jo Updated" })
 	await page.getByRole("button", { name: "Undo" }).click()
 	await expect(page.getByTestId(testIds.person.detailName)).toHaveText("Jo")
