@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Mount } from "effect/ui"
 import { Action } from "./model"
-import type { UI } from "./view"
+import { icon, type UI } from "./view"
 import "./pwa.css"
 
 interface InstallPrompt extends Event {
@@ -77,6 +77,16 @@ const Install = Mount.make(
 			const standalone = matchMedia("(display-mode: standalone)")
 			const ios = navigator as Navigator & { standalone?: boolean }
 			const dialog = node.querySelector("dialog")!
+			const timer = hint
+				? window.setTimeout(() => node.classList.add("shown"), 2000)
+				: undefined
+			const direct = dialog.querySelector<HTMLElement>(".pwa-direct")!
+			const manual = dialog.querySelector<HTMLElement>(".pwa-manual")!
+			const showSteps = () => {
+				direct.hidden = !prompt
+				manual.hidden = !!prompt
+			}
+			window.addEventListener("beforeinstallprompt", showSteps, { signal })
 			const refresh = () => {
 				node.hidden =
 					installed ||
@@ -105,6 +115,26 @@ const Install = Mount.make(
 			)
 			node.querySelector(".pwa-install")!.addEventListener(
 				"click",
+				() => {
+					showSteps()
+					dialog.showModal()
+				},
+				{ signal },
+			)
+			for (const close of dialog.querySelectorAll(".pwa-close"))
+				close.addEventListener(
+					"click",
+					() => {
+						dialog.close()
+						if (hint) {
+							localStorage.setItem(dismissed, "1")
+							refresh()
+						}
+					},
+					{ signal },
+				)
+			direct.querySelector("button")!.addEventListener(
+				"click",
 				async () => {
 					const request = prompt
 					if (request) {
@@ -115,17 +145,17 @@ const Install = Mount.make(
 								installed = true
 								refresh()
 							}
-							return
 						} catch {
 							// The browser may have withdrawn the prompt. Show manual steps.
 						}
 					}
-					if (!signal.aborted) dialog.showModal()
+					if (!signal.aborted) showSteps()
 				},
 				{ signal },
 			)
 			return Effect.sync(() => {
 				controller.abort()
+				window.clearTimeout(timer)
 				dialog.close()
 			})
 		}),
@@ -134,66 +164,194 @@ const Install = Mount.make(
 function install({ h, t }: UI, hint: boolean) {
 	const title = t("Install Tilly", "Tilly installieren")
 	const agent = navigator.userAgent
-	const instructions =
+	const ios =
 		/iPhone|iPad|iPod/.test(agent) ||
 		(/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)
-			? t(
-					"Open Tilly in Safari. Tap Share, then Add to Home Screen. Turn on Open as Web App if shown, then tap Add.",
-					"Öffne Tilly in Safari. Tippe auf Teilen und dann auf „Zum Home-Bildschirm“. Aktiviere „Als Web-App öffnen“, falls verfügbar, und tippe auf „Hinzufügen“.",
-				)
-			: /Android/.test(agent)
-				? t(
-						"Open Tilly in Chrome. Tap ⋮, choose Add to Home screen, then Install.",
-						"Öffne Tilly in Chrome. Tippe auf ⋮, dann auf „Zum Startbildschirm hinzufügen“ und „Installieren“.",
-					)
-				: t(
-						"In Chrome or Edge, click the install icon in the address bar. In Safari on Mac, choose File → Add to Dock.",
-						"Klicke in Chrome oder Edge auf das Installationssymbol in der Adressleiste. Wähle in Safari auf dem Mac „Ablage → Zum Dock hinzufügen“.",
-					)
+	const mobile = ios || /Android|Mobile/.test(agent)
+	const desktop = t(
+		"Install Tilly as an app for a cleaner interface and quick access.",
+		"Installiere Tilly als App für eine übersichtlichere Oberfläche und schnellen Zugriff.",
+	)
+	const description = mobile
+		? t(
+				"Install Tilly as an app for faster access and push notifications.",
+				"Installiere Tilly als App für schnelleren Zugriff und Push-Benachrichtigungen.",
+			)
+		: desktop
+	const installButton = h.button
+		.attr("type", "button")
+		.class("primary pwa-install")
+		.children(
+			hint
+				? t("Install", "Installieren")
+				: t("Install App", "App installieren"),
+		)
 	return h.div
 		.class(hint ? "pwa-hint" : "settings-section pwa-settings")
 		.attr("hidden", "")
 		.onMount(Install({ hint }))
 		.children(
 			hint
-				? h.small.children(
-						t(
-							"Add Tilly to your home screen.",
-							"Füge Tilly zum Startbildschirm hinzu.",
-						),
+				? h.div.children(
+						h.strong.children(title),
+						h.small.children(description),
 					)
 				: h.div.children(
-						h.h2.children(title),
+						h.h2.children(t("App Installation", "App-Installation")),
 						h.small.children(
-							t(
-								"Open Tilly in its own window, even offline.",
-								"Öffne Tilly in einem eigenen Fenster, auch offline.",
-							),
+							mobile
+								? t(
+										"Get the best experience with push notifications and faster access.",
+										"Nutze Push-Benachrichtigungen und schnelleren Zugriff.",
+									)
+								: desktop,
 						),
 					),
 			hint
 				? h.button
 						.attr("type", "button")
 						.class("pwa-dismiss")
-						.children(t("Later", "Später"))
+						.children(t("Maybe Later", "Vielleicht später"))
 				: null,
-			h.button
-				.attr("type", "button")
-				.class("primary pwa-install")
-				.children(title),
+			hint
+				? installButton
+				: h.div.children(
+						installButton,
+						h.small
+							.class("pwa-caption")
+							.children(
+								mobile
+									? t(
+											"Add Tilly to your home screen for faster access. Push notifications require signing in.",
+											"Füge Tilly zum Startbildschirm hinzu. Für Push-Benachrichtigungen musst du dich anmelden.",
+										)
+									: t(
+											"Install Tilly as an app to remove browser UI and launch it like any other app.",
+											"Installiere Tilly als App ohne Browseroberfläche und starte sie wie jede andere App.",
+										),
+							),
+					),
 			h.dialog
-				.class("pwa-guide")
+				.class("settings-dialog pwa-guide")
+				.attr("closedby", "any")
 				.attr("aria-label", title)
 				.children(
 					h.h2.children(title),
-					h.p.children(instructions),
-					h.form
-						.attr("method", "dialog")
+					h.button
+						.class("dialog-close pwa-close")
+						.attrs({ type: "button", "aria-label": t("Close", "Schließen") })
+						.children(icon(h, "x-lg")),
+					h.small.children(description),
+					h.div
+						.class("pwa-direct")
+						.children(
+							h.p.children(
+								t(
+									"Install Tilly directly from your browser for a cleaner experience.",
+									"Installiere Tilly direkt aus deinem Browser.",
+								),
+							),
+							h.button
+								.class("primary")
+								.attr("type", "button")
+								.children(t("Install Now", "Jetzt installieren")),
+						),
+					h.div
+						.class("pwa-manual")
+						.children(
+							mobile
+								? [
+										h.p.children(
+											ios
+												? t(
+														"To install Tilly as a progressive web app on your iPhone or iPad:",
+														"So installierst du Tilly auf deinem iPhone oder iPad:",
+													)
+												: t(
+														"To install Tilly as a progressive web app on your Android device:",
+														"So installierst du Tilly auf deinem Android-Gerät:",
+													),
+										),
+										h.ol.children(
+											h.li.children(
+												ios
+													? t(
+															"Tap the Share button at the bottom of Safari",
+															"Tippe unten in Safari auf „Teilen“",
+														)
+													: t(
+															"Tap the menu (⋮) or share button in your browser",
+															"Tippe im Browser auf Menü (⋮) oder Teilen",
+														),
+											),
+											h.li.children(
+												ios
+													? t(
+															'Scroll down and tap "Add to Home Screen"',
+															"Scrolle nach unten und tippe auf „Zum Home-Bildschirm“",
+														)
+													: t(
+															'Select "Add to Home screen" or "Install app"',
+															"Wähle „Zum Startbildschirm hinzufügen“ oder „App installieren“",
+														),
+											),
+											h.li.children(
+												ios
+													? t('Tap "Add" to confirm', "Tippe auf „Hinzufügen“")
+													: t(
+															'Tap "Add" or "Install" to confirm',
+															"Tippe auf „Hinzufügen“ oder „Installieren“",
+														),
+											),
+										),
+										ios
+											? h.small
+													.class("settings-alert")
+													.children(
+														t(
+															"Note: On iOS, installation is only available through the Safari browser.",
+															"Hinweis: Unter iOS ist die Installation nur in Safari möglich.",
+														),
+													)
+											: null,
+									]
+								: [
+										h.p.children(
+											t(
+												"To install Tilly as a progressive web app on desktop:",
+												"So installierst du Tilly als Progressive Web App auf dem Desktop:",
+											),
+										),
+										h.strong.children("Chrome/Edge:"),
+										h.p.children(
+											t(
+												"Look for the install button in the address bar",
+												"Suche in der Adressleiste nach dem Installationssymbol",
+											),
+										),
+										h.strong.children("Safari (Mac):"),
+										h.p.children(
+											t(
+												"Click … Share → Add to Dock",
+												"Klicke auf … Teilen → Zum Dock hinzufügen",
+											),
+										),
+										h.strong.children("Firefox:"),
+										h.p.children(
+											t(
+												"Installation support varies",
+												"Die Unterstützung für die Installation variiert",
+											),
+										),
+									],
+						),
+					h.div
+						.class("pwa-footer")
 						.children(
 							h.button
-								.attr("type", "submit")
-								.class("primary")
-								.children(t("Close", "Schließen")),
+								.class("pwa-close")
+								.attr("type", "button")
+								.children(t("Maybe Later", "Vielleicht später")),
 						),
 				),
 		)
@@ -207,13 +365,15 @@ const Check = Mount.make(
 			const controller = new AbortController()
 			const button = node.querySelector("button")!
 			const result = node.querySelector("small")!
+			const label = button.textContent
+			let timer: number | undefined
 			button.addEventListener(
 				"click",
 				async () => {
 					button.disabled = true
-					result.textContent = de
-						? "Suche nach Updates …"
-						: "Checking for updates…"
+					window.clearTimeout(timer)
+					result.textContent = ""
+					button.textContent = de ? "Suche läuft..." : "Checking..."
 					try {
 						const registration =
 							await navigator.serviceWorker?.getRegistration()
@@ -230,19 +390,27 @@ const Check = Mount.make(
 									? "Update gefunden."
 									: "Update found."
 								: de
-									? "Tilly ist aktuell."
-									: "Tilly is up to date."
+									? "Nach Updates gesucht"
+									: "Checked for updates"
 					} catch {
 						result.textContent = de
 							? "Suche fehlgeschlagen. Versuche es erneut."
 							: "Could not check for updates. Try again."
 					} finally {
 						button.disabled = false
+						button.textContent = label
+						if (!controller.signal.aborted)
+							timer = window.setTimeout(() => {
+								result.textContent = ""
+							}, 4000)
 					}
 				},
 				{ signal: controller.signal },
 			)
-			return Effect.sync(() => controller.abort())
+			return Effect.sync(() => {
+				controller.abort()
+				window.clearTimeout(timer)
+			})
 		}),
 )
 
@@ -256,7 +424,7 @@ export function installSettings(ui: UI) {
 				.class("settings-section pwa-settings")
 				.children(
 					h.div.children(
-						h.h2.children(t("App updates", "App-Updates")),
+						h.h2.children("App"),
 						h.small.children(
 							m.updateReady
 								? t(
@@ -264,8 +432,8 @@ export function installSettings(ui: UI) {
 										"Speichere deine Änderungen vor dem Update. Tilly wird neu geladen.",
 									)
 								: t(
-										"Check for a new version of Tilly.",
-										"Prüfe, ob es eine neue Version von Tilly gibt.",
+										"Check for updates and manage app settings.",
+										"Suche nach Updates und verwalte App-Einstellungen.",
 									),
 						),
 					),
@@ -282,8 +450,8 @@ export function installSettings(ui: UI) {
 									.children(
 										h.button
 											.attr("type", "button")
-											.children(t("Check for updates", "Nach Updates suchen")),
-										h.small.attr("role", "status"),
+											.children(t("Check for Updates", "Nach Updates suchen")),
+										h.small.class("update-result").attr("role", "status"),
 									)
 							: h.small.children(
 									t(

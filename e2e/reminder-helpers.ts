@@ -103,7 +103,10 @@ async function deleteReminder(
 		`[data-testid="${testIds.reminder.listItem}"][data-reminder-id="${args.reminderId}"]`,
 	)
 	await row.scrollIntoViewIfNeeded()
-	await row.click()
+	await expect(row.locator("[aria-expanded]")).toHaveAttribute(
+		"aria-expanded",
+		"true",
+	)
 	await row.getByTestId(testIds.reminder.deleteButton).click()
 	await expect(row).toHaveCount(0)
 	return { ok: true as const, id: args.reminderId }

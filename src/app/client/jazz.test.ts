@@ -17,6 +17,45 @@ import {
 	blank,
 } from "./model"
 import { backup, restoreBackup } from "./backup"
+import { createNote } from "#shared/tools/note-create"
+import { updateNote } from "#shared/tools/note-update"
+import { toolUndo } from "./tool-undo"
+
+test("a saved assistant edit can undo the matching Jazz revision", async () => {
+	const owner = await createAccount({ isCurrentActive: true })
+	const personId = (await seedPerson(owner, { name: "Jo" })).$jazz.id
+	const { current } = await createNote(owner, {
+		personId,
+		content: "One",
+		title: "",
+		pinned: false,
+	})
+	const edit = await updateNote(owner, {
+		personId,
+		noteId: current.noteId,
+		content: "Two",
+		pinned: true,
+	})
+	const account = await owner.$jazz.ensureLoaded({ resolve })
+	const read = () =>
+		snapshot(account, true).entries.find(e => e.id === current.noteId)!
+	const change = toolUndo("tool-editNote", edit)!
+	const before = read()
+	await write(account, Action.UndoTool({ change }))
+	const after = read()
+	expect([before.content, before.pinned, after.content, after.pinned])
+		.toMatchInlineSnapshot(`
+		[
+		  "Two",
+		  true,
+		  "One",
+		  false,
+		]
+	`)
+	await expect(write(account, Action.UndoTool({ change }))).rejects.toThrow(
+		"changed",
+	)
+})
 
 test("backdated notes keep their date and reminder undo rejects a later reschedule", async () => {
 	const owner = await createAccount({ isCurrentActive: true })

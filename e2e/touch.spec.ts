@@ -1,11 +1,68 @@
 import { expect, test } from "@playwright/test"
 import { testIds } from "../src/shared/lib/test-ids"
 import { createPerson } from "./person-helpers"
+import { createNote } from "./note-helpers"
 
 test.use({
 	hasTouch: true,
 	isMobile: true,
 	viewport: { width: 390, height: 844 },
+})
+
+test("a swipe starting on a Markdown heading pins a long note", async ({
+	page,
+}) => {
+	await page.goto("/app/people")
+	const { id } = await createPerson(page, { name: "Jo" })
+	await createNote(page, {
+		personId: id,
+		content: "## Picnic plans\n\nMeet early\n\n- apples\n- oranges\n- pears",
+	})
+	const heading = page.getByRole("heading", { name: "Picnic plans" })
+	await expect(heading).toBeVisible()
+	const box = await heading.boundingBox()
+	if (!box) throw Error("Missing heading")
+	const cdp = await page.context().newCDPSession(page)
+	for (const x of [40, 70, 120, 190, 240, 290, 330, 0])
+		await cdp.send("Input.dispatchTouchEvent", {
+			type: x === 40 ? "touchStart" : x ? "touchMove" : "touchEnd",
+			touchPoints: x ? [{ x, y: box.y + 10 }] : [],
+		})
+	await expect(page.getByRole("img", { name: "Pinned" })).toBeVisible()
+	await page.getByRole("button", { name: "Undo", exact: true }).click()
+	await expect(page.getByRole("img", { name: "Pinned" })).toHaveCount(0)
+})
+
+test("two fingers zoom the avatar crop without zooming the page", async ({
+	page,
+}) => {
+	await page.goto("/app/people")
+	await page.getByTestId(testIds.person.newButton).first().tap()
+	await page
+		.locator("dialog.sheet input[type=file]")
+		.setInputFiles("public/app/icons/icon-192x192.png")
+	const crop = page.getByRole("dialog", { name: "Crop Avatar" })
+	await expect(
+		crop.getByRole("button", { name: "Crop", exact: true }),
+	).toBeEnabled()
+	const box = await crop.locator("canvas").boundingBox()
+	if (!box) throw Error("Missing crop canvas")
+	const cdp = await page.context().newCDPSession(page)
+	for (const radius of [30, 40, 50, 60, 0])
+		await cdp.send("Input.dispatchTouchEvent", {
+			type: radius === 30 ? "touchStart" : radius ? "touchMove" : "touchEnd",
+			touchPoints: radius
+				? [-1, 1].map((sign, id) => ({
+						id,
+						x: box.x + box.width / 2 + sign * radius,
+						y: box.y + box.height / 2,
+					}))
+				: [],
+		})
+	expect(Number(await crop.getByRole("slider").inputValue())).toBeGreaterThan(
+		1.5,
+	)
+	expect(await page.evaluate(() => visualViewport?.scale)).toBe(1)
 })
 
 test("touch gestures distinguish reveal, commit, rebound and dismiss", async ({

@@ -55,7 +55,7 @@ const Gallery = Mount.make(
 								{ opacity: 0, transform: `translateX(${direction * 12}px)` },
 								{ opacity: 1, transform: "none" },
 							],
-							{ duration: 100, easing: "ease-out" },
+							{ duration: 75, easing: "ease-out" },
 						)
 				} catch {
 					if (request === generation) error.hidden = false
@@ -191,7 +191,7 @@ export function journalImages({ h, t }: UI, e: Entry) {
 								.children(
 									h.button
 										.attr("data-step", "-1")
-										.children(t("Previous", "Zurück")),
+										.children(icon(h, "arrow-left"), t("Previous", "Zurück")),
 									h.div.children(
 										ids.map((id, i) =>
 											h.button
@@ -200,7 +200,9 @@ export function journalImages({ h, t }: UI, e: Entry) {
 												.attr("aria-label", label(i)),
 										),
 									),
-									h.button.attr("data-step", "1").children(t("Next", "Weiter")),
+									h.button
+										.attr("data-step", "1")
+										.children(t("Next", "Weiter"), icon(h, "arrow-right")),
 								)
 						: null,
 				),

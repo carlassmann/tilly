@@ -44,6 +44,7 @@ import {
 	snapshot,
 	write,
 	saveList,
+	locallyStored,
 	StorageUnconfirmed,
 } from "./jazz"
 import { hasPlusFlag } from "#shared/lib/plus-flag"
@@ -427,8 +428,14 @@ export const open = Effect.gen(function* () {
 				const settings = root.notificationSettings
 				let notice = ""
 				switch (action._tag) {
+					case "UndoTool":
+						await write(me, action)
+						return Message.Saved({
+							notice:
+								root.language === "de" ? "Rückgängig gemacht" : "Action undone",
+						})
 					case "SaveList":
-						await saveList(me, action.list)
+						await locallyStored(me, () => saveList(me, action.list))
 						break
 					case "Billing":
 						location.assign(`${PUBLIC_CLERK_ACCOUNTS_URL}/user/billing`)
@@ -439,6 +446,49 @@ export const open = Effect.gen(function* () {
 					case "Complete": {
 						const touring = location.pathname === "/app/tour"
 						let undo: Action | undefined
+						const de = root.language === "de"
+						if (
+							action._tag === "Save" &&
+							action.draft.kind === "person" &&
+							action.draft.id
+						) {
+							const { draft, expected } = action
+							const person = root.people.find(
+								p => p.$isLoaded && p.$jazz.id === draft.id,
+							)
+							if (!person?.$isLoaded || person.deletedAt)
+								throw new Error(
+									de ? "Person nicht verfügbar" : "Person unavailable",
+								)
+							if (
+								expected &&
+								(person.name !== expected.name ||
+									(person.summary ?? "") !== expected.content)
+							)
+								throw new Error(
+									de
+										? "Die Person wurde inzwischen geändert."
+										: "This person has changed since your edit.",
+								)
+							if (
+								!expected &&
+								(person.name !== draft.name.trim() ||
+									(person.summary ?? "") !== draft.content)
+							) {
+								undo = Action.Save({
+									draft: {
+										...draft,
+										name: person.name,
+										content: person.summary ?? "",
+										attachments: [],
+										removed: [],
+										crop: undefined,
+									},
+									expected: { name: draft.name.trim(), content: draft.content },
+								})
+								notice = de ? "Person aktualisiert" : "Person updated"
+							}
+						}
 						const created = await write(me, action, (previous, next) => {
 							if (action._tag === "Complete") {
 								undo = Action.Complete({
@@ -466,7 +516,67 @@ export const open = Effect.gen(function* () {
 								replace: true,
 							})
 						}
-						if (created) return Message.Go({ to: `/app/people/${created}` })
+						if (created)
+							return Message.Go({
+								to: `/app/people/${created}`,
+								notice: de ? "Person erstellt" : "Person created",
+							})
+						if (action._tag === "Delete") {
+							const label = de
+								? { person: "Person", note: "Notiz", reminder: "Erinnerung" }[
+										action.kind
+									]
+								: { person: "Person", note: "Note", reminder: "Reminder" }[
+										action.kind
+									]
+							const notice =
+								label +
+								(action.deleted
+									? de
+										? " gelöscht"
+										: " deleted"
+									: de
+										? " wiederhergestellt"
+										: " restored")
+							const undo = action.deleted
+								? Action.Delete({ ...action, deleted: false })
+								: undefined
+							if (
+								action.kind === "person" &&
+								action.deleted &&
+								location.pathname === `/app/people/${action.id}`
+							)
+								return Message.Go({
+									to: "/app/people",
+									notice: de
+										? "Person gelöscht – wird in 30 Tagen endgültig gelöscht"
+										: "Person deleted - will be permanently deleted in 30 days",
+									undo,
+								})
+							return Message.Saved({ notice, undo })
+						}
+						if (action._tag === "Pin")
+							return Message.Saved({
+								notice: action.pinned
+									? de
+										? "Notiz angeheftet"
+										: "Note pinned"
+									: de
+										? "Notiz gelöst"
+										: "Note unpinned",
+								undo: Action.Pin({ ...action, pinned: !action.pinned }),
+							})
+						if (action._tag === "Complete" && !action.undo)
+							return Message.Saved({
+								notice: action.done
+									? de
+										? "Erinnerung erledigt"
+										: "Reminder completed"
+									: de
+										? "Erinnerung erneut geöffnet"
+										: "Reminder reopened",
+								undo: Action.Complete({ ...action, done: !action.done }),
+							})
 						notice = root.language === "de" ? "Gespeichert" : "Saved"
 						break
 					}
@@ -562,7 +672,9 @@ export const open = Effect.gen(function* () {
 							return Message.Go({ to: "/app/people", replace: true })
 						break
 					case "Import":
-						await restoreBackup(me, JSON.parse(await action.file.text()))
+						await locallyStored(me, async () =>
+							restoreBackup(me, JSON.parse(await action.file.text())),
+						)
 						return Message.Go({ to: "/app/people" })
 					case "Export":
 						await download(me)
@@ -640,7 +752,9 @@ export const open = Effect.gen(function* () {
 					profileSaved: action._tag === "Profile",
 					savedTag:
 						action._tag === "SaveList"
-							? normalizeHashtag(action.list.name)
+							? action.list.selected.length
+								? normalizeHashtag(action.list.name)
+								: ""
 							: undefined,
 				})
 			}).pipe(

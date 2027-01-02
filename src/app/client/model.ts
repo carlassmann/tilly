@@ -1,5 +1,6 @@
 import { Schema as S } from "effect"
 import { UiSchema } from "effect/ui"
+import { ToolUndo } from "./tool-undo"
 import { parseInviteHash } from "../features/people/lib/invite"
 import { extractHashtags } from "../features/people/lib/list-utilities"
 
@@ -50,6 +51,7 @@ const Entry = S.Struct({
 export type Entry = typeof Entry.Type
 const Choice = S.Struct({ label: text, value: S.Union([text, S.Boolean]) })
 const Line = S.Struct({
+	undo: S.optional(ToolUndo),
 	user: S.Boolean,
 	text,
 	call: text,
@@ -147,9 +149,13 @@ const ListEdit = S.Struct({
 	search: S.optional(text),
 })
 export const Action = UiSchema.TaggedEnum({
+	UndoTool: { change: ToolUndo },
 	SaveList: { list: ListEdit },
 	Billing: {},
-	Save: { draft: Draft },
+	Save: {
+		draft: Draft,
+		expected: S.optional(S.Struct({ name: text, content: text })),
+	},
 	Delete: { ...RecordRef, deleted: S.Boolean },
 	Complete: {
 		personId: text,
@@ -199,7 +205,11 @@ const ListWindow = S.Struct({
 	),
 	after: S.Number,
 })
+const PersonPanel = S.Literals(["actions", "lists", "sharing"])
+const Feedback = { notice: S.optional(text), undo: S.optional(Action) }
 export const Model = S.Struct({
+	personPanel: S.optional(PersonPanel),
+	accessLoaded: S.optional(S.Boolean),
 	listWindow: S.NullOr(ListWindow),
 	runId: S.Number,
 	route: Route,
@@ -271,7 +281,7 @@ export function initial(
 	}
 }
 const outcomes = {
-	Go: { to: text, replace: S.optional(S.Boolean) },
+	Go: { to: text, replace: S.optional(S.Boolean), ...Feedback },
 	Sharing: { access: S.Array(Access) },
 	Saved: {
 		notice: text,
@@ -290,7 +300,8 @@ export const Message = UiSchema.TaggedEnum({
 	DismissNotice: {},
 	Completed: { runId: S.Number, result: Outcome },
 	Changed: { data: Snapshot },
-	Navigated: { route: Route },
+	Navigated: { route: Route, ...Feedback },
+	PersonPanel: { panel: PersonPanel },
 	PreferencesLoaded: { account: text, preferences: S.NullOr(ListPreferences) },
 	Clock: { today: text, online: S.Boolean },
 	UpdateReady: {},
@@ -374,6 +385,8 @@ export function update(m: Model, event: Message): Model {
 			const switchTabs = m.route.tab !== event.route.tab
 			return {
 				...initial(event.route, m.today, m.online),
+				notice: event.notice ?? "",
+				undo: event.undo,
 				preferences,
 				preferencesLoaded: m.preferencesLoaded,
 				queries,
@@ -395,7 +408,11 @@ export function update(m: Model, event: Message): Model {
 		case "Search":
 			return { ...m, query: event.query }
 		case "Filter":
-			return { ...m, filter: event.filter, expanded: "" }
+			return {
+				...m,
+				filter: event.filter,
+				expanded: m.route.page === "people" ? "" : m.expanded,
+			}
 		case "Sort":
 			return { ...m, alphabetical: !m.alphabetical }
 		case "Tag":
@@ -410,9 +427,15 @@ export function update(m: Model, event: Message): Model {
 				? { ...m, error: event.result.error }
 				: m
 		case "Sharing":
-			return { ...m, busy: false, access: event.access }
+			return { ...m, busy: false, access: event.access, accessLoaded: true }
+		case "PersonPanel":
+			return { ...m, personPanel: event.panel, notice: "", error: "" }
 		case "Expand":
-			return { ...m, expanded: m.expanded === event.id ? "" : event.id }
+			return {
+				...m,
+				personPanel: undefined,
+				expanded: m.expanded === event.id ? "" : event.id,
+			}
 		case "Edit":
 			return {
 				...m,
@@ -425,10 +448,23 @@ export function update(m: Model, event: Message): Model {
 		case "Settings":
 			return { ...m, profile: event.profile }
 		case "Confirm":
-			return { ...m, confirm: event.action, confirmation: "" }
+			return {
+				...m,
+				expanded:
+					event.action?._tag === "Delete" || event.action?._tag === "Leave"
+						? ""
+						: m.expanded,
+				confirm: event.action,
+				confirmation: "",
+			}
 		case "Run":
 			return {
 				...m,
+				...(event.action._tag === "Access" && {
+					personPanel: "sharing" as const,
+					accessLoaded: false,
+					access: [],
+				}),
 				runId: m.runId + 1,
 				busy: true,
 				confirm: null,
@@ -446,9 +482,15 @@ export function update(m: Model, event: Message): Model {
 				notice: event.notice,
 				undo: event.undo,
 				list: null,
-				tag: event.savedTag ?? m.tag,
+				tag: m.route.page === "person" ? m.tag : (event.savedTag ?? m.tag),
 				prompt: "",
-				expanded: "",
+				expanded:
+					m.route.page === "people" ||
+					(m.route.page === "person" &&
+						m.route.id === m.expanded &&
+						!m.personPanel)
+						? ""
+						: m.expanded,
 			}
 		case "Failed":
 			return {

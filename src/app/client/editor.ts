@@ -18,17 +18,18 @@ const Preview = Mount.make(
 )
 
 const formats = [
-	["b", "B", "Bold", "Fett"],
-	["i", "I", "Italic", "Kursiv"],
-	["k", "↗", "Link", "Link"],
-	["l", "• ≡", "List", "Liste"],
-	["h", "H3", "Heading", "Überschrift"],
+	["b", "type-bold", "Bold", "Fett"],
+	["i", "type-italic", "Italic", "Kursiv"],
+	["k", "link-45deg", "Link", "Link"],
+	["l", "list-ul", "List", "Liste"],
+	["h", "type-h3", "Heading", "Überschrift"],
 ] as const
 
 // Keep selection and focus in the browser. The ordinary input handler updates Draft.
 function format(field: HTMLTextAreaElement, key: string) {
 	if (field.readOnly) return
-	const { selectionStart: start, selectionEnd: end, value } = field
+	let { selectionStart: start, selectionEnd: end } = field
+	const { value } = field
 	field.focus()
 	if (key === "l" || key === "h") {
 		const from = value.slice(0, start).lastIndexOf("\n") + 1
@@ -45,9 +46,23 @@ function format(field: HTMLTextAreaElement, key: string) {
 			Math.max(from, end + offset),
 		)
 	} else {
+		if (start === end) {
+			while (start && /\S/.test(value[start - 1])) start--
+			while (end < value.length && /\S/.test(value[end])) end++
+		}
 		const left = key === "k" ? "[" : key === "b" ? "**" : "*"
-		const right = key === "k" ? "](url)" : left
+		const right =
+			key === "k"
+				? (value.slice(end).match(/^\]\([^)]*\)/)?.[0] ?? "](url)")
+				: left
 		const selected = value.slice(start, end)
+		const wrapped =
+			key === "k"
+				? /^\[(.+)\]\(.+\)$/
+				: key === "b"
+					? /^\*\*(.+)\*\*$/s
+					: /^\*(?!\*)(.+)\*$/s
+		const inner = selected.match(wrapped)?.[1]
 		const remove =
 			value.slice(0, start).endsWith(left) && value.startsWith(right, end)
 		if (remove) {
@@ -57,8 +72,14 @@ function format(field: HTMLTextAreaElement, key: string) {
 				end + right.length,
 				"select",
 			)
+		} else if (inner) {
+			field.setRangeText(inner, start, end, "select")
 		} else {
-			field.setRangeText(left + selected + right, start, end)
+			field.setRangeText(
+				left + selected + (key === "k" ? "](url)" : right),
+				start,
+				end,
+			)
 			field.setSelectionRange(start + left.length, end + left.length)
 		}
 	}
@@ -69,14 +90,51 @@ const EditorKeys = Mount.make("Editor shortcuts", {}, (form: HTMLFormElement) =>
 	Effect.callback<never>(() => {
 		const controller = new AbortController()
 		const { signal } = controller
+		form.addEventListener(
+			"invalid",
+			event => {
+				const field = event.target
+				if (
+					!(
+						field instanceof HTMLInputElement ||
+						field instanceof HTMLTextAreaElement
+					) ||
+					!field.hasAttribute("aria-describedby")
+				)
+					return
+				event.preventDefault()
+				field.setAttribute("aria-invalid", "true")
+				if (field === form.querySelector(":invalid")) field.focus()
+			},
+			{ signal, capture: true },
+		)
+		form.addEventListener(
+			"input",
+			event => {
+				const field = event.target
+				if (field instanceof HTMLElement && field.matches(":valid"))
+					field.removeAttribute("aria-invalid")
+			},
+			{ signal },
+		)
 		const note = form.querySelector<HTMLTextAreaElement>(
 			"textarea[data-markdown]",
 		)
-		if (
-			form.querySelector(".editor-picker") &&
-			matchMedia("(pointer: fine)").matches
-		)
-			form.querySelector("textarea")?.focus()
+		if (matchMedia("(pointer: fine)").matches) {
+			requestAnimationFrame(() => {
+				if (
+					signal.aborted ||
+					(form.matches(":focus-within") &&
+						!form.querySelector("[data-testid=person-form-name-input]:focus"))
+				)
+					return
+				form
+					.querySelector<HTMLElement>(
+						".editor-avatar input[type=file], .editor-picker button",
+					)
+					?.focus()
+			})
+		}
 		form.addEventListener(
 			"keydown",
 			event => {
@@ -130,14 +188,19 @@ function toolbar({ h, t, m }: UI, text: string) {
 				.attr("data-format", key)
 				.attr("aria-label", t(en, de))
 				.attr("title", `${t(en, de)} (Ctrl/⌘ + ${key.toUpperCase()})`)
-				.children(symbol),
+				.children(icon(h, symbol)),
 		),
 		text.trim()
 			? h.details.children(
-					h.summary.children(t("Preview", "Vorschau")),
+					h.summary.children(
+						h.span.children(icon(h, "eye"), t("Preview", "Vorschau")),
+						h.span.children(icon(h, "pencil-square"), t("Edit", "Bearbeiten")),
+					),
 					markdown(h, text, true),
 				)
-			: null,
+			: h.span
+					.class("empty-preview")
+					.children(icon(h, "eye"), t("Preview", "Vorschau")),
 	)
 }
 
@@ -150,7 +213,7 @@ function images({ h, t, edit, button, data, m }: UI, d: Draft) {
 	const input = h.input
 		.attr("type", "file")
 		.attr("accept", "image/*")
-		.prop("disabled", m.busy)
+		.prop("disabled", m.busy || (d.kind === "note" && !data.plus))
 	if (d.kind === "person") {
 		return h.div.class("editor-avatar").children(
 			h.label.children(
@@ -160,7 +223,7 @@ function images({ h, t, edit, button, data, m }: UI, d: Draft) {
 						? local(d.attachments[0])
 						: d.images[0]
 							? photo(h, d.images[0], 96)
-							: h.span.class("initial").children(d.name.slice(0, 1) || "?"),
+							: h.span.class("initial").children("?"),
 					h.span.children(
 						count
 							? t("Change Image", "Bild ändern")
@@ -174,7 +237,7 @@ function images({ h, t, edit, button, data, m }: UI, d: Draft) {
 			d.crop ? avatarCrop(h, t, d, d.crop) : null,
 			count
 				? button(
-						remove,
+						t("Remove Avatar", "Avatar entfernen"),
 						change(
 							d.attachments.length
 								? { attachments: [] }
@@ -196,7 +259,7 @@ function images({ h, t, edit, button, data, m }: UI, d: Draft) {
 	return h.div.class("editor-images").children(
 		data.plus
 			? t("Images", "Bilder")
-			: t("Adding images requires Plus", "Bilder hinzufügen erfordert Plus"),
+			: t("Images (requires Plus)", "Bilder (erfordert Plus)"),
 		count
 			? h.div.class("editor-thumbnails").children(
 					d.images.map((id, index) =>
@@ -224,7 +287,7 @@ function images({ h, t, edit, button, data, m }: UI, d: Draft) {
 					),
 				)
 			: null,
-		data.plus && count < 10
+		count < 10
 			? h.label.class("upload").children(
 					icon(h, "plus-lg"),
 					`${t("Add images", "Bilder hinzufügen")} (${count}/10)`,
@@ -238,6 +301,40 @@ function images({ h, t, edit, button, data, m }: UI, d: Draft) {
 	)
 }
 
+const Picker = Mount.make("Choose a person", {}, (node: HTMLDivElement) =>
+	Effect.callback<never>(() => {
+		const search = node.querySelector("input")!
+		const controller = new AbortController()
+		const { signal } = controller
+		const open = () => search.setAttribute("aria-expanded", "true")
+		search.addEventListener("click", open, { signal })
+		search.addEventListener("input", open, { signal })
+		node.addEventListener(
+			"keydown",
+			event => {
+				if (
+					event.key === "Escape" &&
+					search.getAttribute("aria-expanded") === "true"
+				) {
+					event.preventDefault()
+					search.setAttribute("aria-expanded", "false")
+					search.focus()
+				}
+				if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+				event.preventDefault()
+				open()
+				const buttons = Array.from(node.querySelectorAll("button"))
+				const index = buttons.findIndex(button => button === event.target)
+				const next = index + (event.key === "ArrowDown" ? 1 : -1)
+				if (next < 0 || next >= buttons.length) search.focus()
+				else buttons[next].focus()
+			},
+			{ signal },
+		)
+		return Effect.sync(() => controller.abort())
+	}),
+)
+
 function personPicker({ h, t, people, edit, m }: UI, d: Draft) {
 	const selected = people.find(p => p.id === d.personId)
 	// New notes and reminders have an empty name; clear the search on selection.
@@ -245,45 +342,58 @@ function personPicker({ h, t, people, edit, m }: UI, d: Draft) {
 	const matches = selected
 		? [selected]
 		: people.filter(p => p.name.toLocaleLowerCase().includes(query))
-	const picker = h.div.class("editor-picker").children(
+	const container = h.div.class("editor-picker")
+	const picker = (
+		selected ? container : container.onMount(Picker({}))
+	).children(
 		selected
 			? null
 			: h.label.children(
-					t("Person", "Person"),
 					h.input
 						.attr("type", "search")
+						.attr("role", "combobox")
+						.attr("aria-controls", "editor-people")
+						.attr("aria-expanded", "false")
+						.attr("aria-label", "Person")
 						.attr("readonly", m.busy ? "" : undefined)
-						.attr("placeholder", t("Search people", "Person suchen"))
+						.attr("placeholder", t("Search people...", "Personen suchen..."))
 						.prop("value", d.name)
 						.on("input", ({ value }) => edit({ ...d, name: value })),
+					icon(h, "chevron-down"),
 				),
-		h.div.children(
-			matches.length
-				? matches.map(p =>
-						h.button
-							.key(p.id)
-							.attr("type", "button")
-							.prop("disabled", m.busy)
-							.attr(
-								"aria-label",
-								selected
-									? t(`Change person: ${p.name}`, `Person ändern: ${p.name}`)
-									: p.name,
-							)
-							.on(
-								"click",
-								edit({ ...d, name: "", personId: selected ? "" : p.id }),
-							)
-							.children(
-								p.images[0]
-									? photo(h, p.images[0], 96)
-									: h.span.class("initial").children(p.name.slice(0, 1)),
-								p.name,
-								selected ? icon(h, "x-lg") : null,
-							),
-					)
-				: h.small.children(t("No people found", "Keine Personen gefunden")),
-		),
+		h.div
+			.attr("id", "editor-people")
+			.attr("role", selected ? undefined : "listbox")
+			.children(
+				matches.length
+					? matches.map(p =>
+							h.button
+								.key(p.id)
+								.attr("type", "button")
+								.attr("role", selected ? undefined : "option")
+								.prop("disabled", m.busy)
+								.attr(
+									"aria-label",
+									selected
+										? t(`Change person: ${p.name}`, `Person ändern: ${p.name}`)
+										: p.name,
+								)
+								.on(
+									"click",
+									edit({ ...d, name: "", personId: selected ? "" : p.id }),
+								)
+								.children(
+									selected
+										? null
+										: p.images[0]
+											? photo(h, p.images[0], 96)
+											: h.span.class("initial").children(p.name.slice(0, 1)),
+									p.name,
+									selected ? icon(h, "chevron-down") : null,
+								),
+						)
+					: h.small.children(t("No people found", "Keine Personen gefunden")),
+			),
 	)
 	return {
 		picker,
@@ -295,24 +405,33 @@ function personPicker({ h, t, people, edit, m }: UI, d: Draft) {
 function dateField({ h, t, edit, m }: UI, d: Draft) {
 	const note = d.kind === "note"
 	return h.label.children(
-		note ? t("Note date", "Notizdatum") : t("When?", "Wann?"),
+		note ? t("Date", "Datum") : t("When?", "Wann?"),
 		h.input
 			.prop("required", true)
+			.attr("aria-describedby", "date-error")
 			.attr("type", "date")
 			.attr("readonly", m.busy ? "" : undefined)
 			.attr("data-testid", note ? undefined : testIds.reminder.formDueInput)
 			.prop("value", d.date)
 			.on("input", ({ value }) => edit({ ...d, date: value })),
+		h.small
+			.class("editor-error")
+			.attr("id", "date-error")
+			.children(
+				note
+					? t("Date is required", "Datum ist erforderlich")
+					: t("Due date is required", "Fälligkeitsdatum ist erforderlich"),
+			),
 	)
 }
 
 function recurrence(ui: UI, d: Draft) {
 	const { h, t, edit, m } = ui
 	const units = [
-		["day", t("Days", "Tage")],
-		["week", t("Weeks", "Wochen")],
-		["month", t("Months", "Monate")],
-		["year", t("Years", "Jahre")],
+		["day", t("Day(s)", "Tag(e)")],
+		["week", t("Week(s)", "Woche(n)")],
+		["month", t("Month(s)", "Monat(e)")],
+		["year", t("Year(s)", "Jahr(e)")],
 	] as const
 	return h.div.children(
 		dateField(ui, d),
@@ -361,18 +480,63 @@ function recurrence(ui: UI, d: Draft) {
 }
 
 export function editor(ui: UI, d: Draft) {
-	const { h, t, m, button, run, edit, add } = ui
+	const { h, t, m, button, run, edit, people } = ui
 	const person = d.kind === "person"
 	const note = d.kind === "note"
 	const choose = !person && !d.id && !m.route.id
+	const name = people.find(p => p.id === d.personId)?.name
+	const description = person
+		? d.id
+			? t(
+					"Update this person's details and avatar.",
+					"Aktualisiere die Angaben und den Avatar dieser Person.",
+				)
+			: t("Add a new Person to Tilly", "Füge eine neue Person zu Tilly hinzu")
+		: note
+			? d.id
+				? t(
+						"Update the details of this note.",
+						"Aktualisiere die Details dieser Notiz.",
+					)
+				: name
+					? t(
+							`Capture a moment, conversation, or experience you shared with ${name}.`,
+							`Halte einen Moment, ein Gespräch oder eine gemeinsame Erfahrung mit ${name} fest.`,
+						)
+					: t(
+							"Choose who this note is about.",
+							"Wähle, über wen diese Notiz ist.",
+						)
+			: d.id
+				? t(
+						"Update the reminder details below.",
+						"Aktualisiere die Details der Erinnerung.",
+					)
+				: name
+					? t(
+							`Set a reminder for ${name}.`,
+							`Lege eine Erinnerung für ${name} fest.`,
+						)
+					: t(
+							"Choose who this reminder is for.",
+							"Wähle, für wen diese Erinnerung ist.",
+						)
 	const title = h.h1
 		.attr("id", "editor-title")
 		.children(
 			d.id
-				? t("Edit", "Bearbeiten")
+				? person
+					? t("Edit Person", "Person bearbeiten")
+					: note
+						? t("Edit Note", "Notiz bearbeiten")
+						: t("Edit Reminder", "Erinnerung bearbeiten")
 				: person
 					? t("New Person", "Neue Person")
-					: add[d.kind],
+					: note
+						? t("Add a Note", "Notiz hinzufügen")
+						: choose
+							? t("Add Reminder", "Erinnerung hinzufügen")
+							: t("Reminder", "Erinnerung"),
 		)
 	const selection = choose ? personPicker(ui, d) : null
 	if (selection && !selection.selected) {
@@ -383,30 +547,24 @@ export function editor(ui: UI, d: Draft) {
 			.on("submit", edit(match ? { ...d, name: "", personId: match.id } : d), {
 				preventDefault: true,
 			})
-			.children(title, picker)
+			.children(title, h.small.children(description), picker)
 	}
 	return h.form
 		.key(d.kind)
-		.class("panel editor")
+		.class(`panel editor editor-${d.kind}-form`)
 		.attr("aria-busy", m.busy ? "true" : "false")
 		.onMount(EditorKeys({}))
 		.on("submit", run(Action.Save({ draft: d })), { preventDefault: true })
 		.children(
 			title,
-			person && !d.id
-				? h.small.children(
-						t(
-							"Add a new Person to Tilly",
-							"Füge eine neue Person zu Tilly hinzu",
-						),
-					)
-				: null,
+			person || choose || d.id ? h.small.children(description) : null,
 			person ? images(ui, d) : (selection?.picker ?? null),
 			person
 				? h.label.children(
 						"Name",
 						h.input
 							.prop("required", true)
+							.attr("aria-describedby", "name-error")
 							.attr("data-testid", testIds.person.formNameInput)
 							.attr("readonly", m.busy ? "" : undefined)
 							.attr(
@@ -415,6 +573,10 @@ export function editor(ui: UI, d: Draft) {
 							)
 							.prop("value", d.name)
 							.on("input", ({ value }) => edit({ ...d, name: value })),
+						h.small
+							.class("editor-error")
+							.attr("id", "name-error")
+							.children(t("Name is required", "Name ist erforderlich")),
 					)
 				: null,
 			h.label
@@ -433,6 +595,7 @@ export function editor(ui: UI, d: Draft) {
 				note ? toolbar(ui, d.content) : null,
 				h.textarea
 					.attr("id", "editor-content")
+					.attr("aria-describedby", person ? undefined : "content-error")
 					.attr("readonly", m.busy ? "" : undefined)
 					.attr("data-markdown", note ? "" : undefined)
 					.attr(
@@ -460,13 +623,23 @@ export function editor(ui: UI, d: Draft) {
 								? testIds.note.formContentInput
 								: testIds.reminder.formTextInput,
 					)
-					.prop(
-						"required",
-						!person && !d.images.length && !d.attachments.length,
-					)
+					.prop("required", !person)
 					.prop("value", d.content)
 					.on("input", ({ value }) => edit({ ...d, content: value })),
 			),
+			person
+				? null
+				: h.small
+						.class("editor-error")
+						.attr("id", "content-error")
+						.children(
+							note
+								? t("Content is required", "Inhalt ist erforderlich")
+								: t(
+										"Reminder text is required",
+										"Erinnerungstext ist erforderlich",
+									),
+						),
 			d.kind === "reminder" ? recurrence(ui, d) : null,
 			note ? images(ui, d) : null,
 			note ? dateField(ui, d) : null,

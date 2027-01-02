@@ -207,6 +207,7 @@ export const Sheet = gesture("Sheet", (node, signal) => {
 		e => {
 			if (
 				!e.isPrimary ||
+				node.getAttribute("role") === "alertdialog" ||
 				!(
 					e.target instanceof Element &&
 					e.target.closest(".handle,#editor-title")
@@ -306,19 +307,49 @@ export const Swipe = gesture("Swipe row", (node, signal) => {
 		tone.start()
 		tone.stop(now + 0.045)
 	}
-	function snap(target = 0) {
+	function snap(target = 0, committed = false) {
 		const from = x
 		x = target
 		front.style.transform = `translateX(${x}px)`
-		if (!reduced())
+		if (!reduced()) {
+			const timing = {
+				duration: 500,
+				delay: committed ? 150 : 0,
+				fill: "backwards" as const,
+			}
 			front.animate(
 				settle.map(v => ({ transform: `translateX(${x + (from - x) * v}px)` })),
-				500,
+				timing,
 			)
+			if (action)
+				action.animate(
+					settle.map(v => {
+						const amount = Math.abs(x + (from - x) * v)
+						return {
+							width: `${Math.max(64, amount)}px`,
+							opacity: Math.min(1, Math.max(0, (amount - 21.6) / 36.4)),
+						}
+					}),
+					timing,
+				)
+			if (committed)
+				node.animate(
+					[
+						{ transform: "none", easing: "ease-out" },
+						{ transform: "scale(.98,1.02)", offset: 0.2 },
+						...settle.slice(1).map((v, i) => ({
+							transform: `scale(${1 - 0.02 * v},${1 + 0.02 * v})`,
+							offset: 0.2 + (0.8 * (i + 1)) / 30,
+						})),
+					],
+					500,
+				)
+		}
 		if (action) {
 			action.inert = !x
 			action.style.width = ""
 			action.style.scale = ""
+			action.style.opacity = ""
 			action.classList.remove("armed")
 		}
 		if (!x && active === snap) active = undefined
@@ -332,9 +363,12 @@ export const Swipe = gesture("Swipe row", (node, signal) => {
 			start = e.clientX
 			y = e.clientY
 			origin = x
+			if (front.getAnimations().length) {
+				const transform = getComputedStyle(front).transform
+				if (transform !== "none") origin = new DOMMatrixReadOnly(transform).m41
+			}
 			moved = false
 			rejected = false
-			front.getAnimations().forEach(a => a.cancel())
 		},
 		{ signal },
 	)
@@ -351,6 +385,10 @@ export const Swipe = gesture("Swipe row", (node, signal) => {
 					return
 				}
 				front.setPointerCapture(e.pointerId)
+				// A new swipe away from a closing action starts on the other side.
+				if (x === 0 && origin * dx < 0) origin = 0
+				front.getAnimations().forEach(a => a.cancel())
+				action?.getAnimations().forEach(a => a.cancel())
 				moved = true
 				active = snap
 			}
@@ -362,6 +400,7 @@ export const Swipe = gesture("Swipe row", (node, signal) => {
 				action.inert = true
 				action.style.width = ""
 				action.style.scale = ""
+				action.style.opacity = ""
 				action.classList.remove("armed")
 			}
 			action = next
@@ -378,8 +417,10 @@ export const Swipe = gesture("Swipe row", (node, signal) => {
 			front.style.transform = `translateX(${x}px)`
 			if (action) {
 				action.classList.toggle("armed", armed)
-				action.style.width = `${Math.max(64, Math.abs(x) - 6)}px`
-				action.style.scale = String(Math.min(1, 0.3 + distance / 95))
+				const progress = Math.min(1, Math.max(0, (distance - 21.6) / 36.4))
+				action.style.width = `${Math.max(64, Math.abs(x))}px`
+				action.style.scale = String(0.3 + 0.7 * progress)
+				action.style.opacity = String(progress)
 			}
 		},
 		{ signal },
@@ -389,10 +430,10 @@ export const Swipe = gesture("Swipe row", (node, signal) => {
 		() => {
 			if (!moved) return
 			moved = false
-			ignoreUntil = performance.now() + 150
+			ignoreUntil = performance.now() + 100
 			if (armed && action) {
 				const button = action
-				snap()
+				snap(0, true)
 				button.click()
 			} else snap(Math.abs(x) > node.clientWidth * 0.15 ? Math.sign(x) * 70 : 0)
 		},

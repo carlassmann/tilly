@@ -5,6 +5,7 @@ import { userQuestionExecute } from "#shared/tools/user-question"
 import { createAddToolResult } from "../features/assistant/lib/add-tool-result"
 import type { Account } from "./jazz"
 import type { Action, Line } from "./model"
+import { toolUndo } from "./tool-undo"
 
 function parse(raw: string): TillyUIMessage {
 	return JSON.parse(raw)
@@ -124,26 +125,42 @@ export function lines(messages: Iterable<string>, locale: string) {
 	for (const raw of messages) {
 		try {
 			const msg = parse(raw)
-			for (const p of msg.parts) {
-				if (p.type !== "text" && p.state === "output-available") {
-					const line = completed(p, locale)
-					if (line) result.push(line)
-					continue
-				}
-				if (p.type === "text")
+			let text = ""
+			function flushText() {
+				if (text.trim())
 					result.push({
 						user: msg.role === "user",
-						text: p.text,
+						text,
 						call: "",
 						choices: [],
 					})
+				text = ""
+			}
+			for (const p of msg.parts) {
+				if (p.type === "text") {
+					if (typeof p.text === "string") text += p.text
+					continue
+				}
+				flushText()
+				if (p.state === "output-available") {
+					const line = completed(p, locale)
+					if (line) {
+						const undo =
+							msg.role === "assistant" ? toolUndo(p.type, p.output) : undefined
+						result.push(undo ? { ...line, undo } : line)
+					}
+					continue
+				}
 				if (msg.role !== "assistant") continue
 				if (p.type === "tool-createPerson" && p.state === "input-available")
 					result.push({
 						user: false,
 						text: `${locale === "de" ? "Hinzufügen" : "Add"} ${p.input.name}? ${p.input.summary ?? ""}`,
 						call: p.toolCallId,
-						choices: yesNo,
+						choices: [
+							{ label: locale === "de" ? "Erstellen" : "Create", value: true },
+							{ label: locale === "de" ? "Abbrechen" : "Cancel", value: false },
+						],
 					})
 				if (p.type === "tool-userQuestion" && p.state === "input-available")
 					result.push({
@@ -161,6 +178,7 @@ export function lines(messages: Iterable<string>, locale: string) {
 							: yesNo,
 					})
 			}
+			flushText()
 		} catch {
 			continue
 		}

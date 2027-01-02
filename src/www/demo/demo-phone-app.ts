@@ -54,7 +54,11 @@ export function mountDemo(root: HTMLElement) {
 				)
 				let chat: Line[] = []
 				let visitorChat: Line[] = []
-				let notice = ""
+				const notification = document.createElement("div")
+				notification.className = "demo-notification"
+				notification.textContent = `${story.notification.title}\n${story.notification.body}`
+				notification.setAttribute("aria-hidden", "true")
+				root.after(notification)
 				const line = (text: string, user = false): Line => ({
 					user,
 					text,
@@ -68,9 +72,27 @@ export function mountDemo(root: HTMLElement) {
 						case "assistant":
 							return line(item.text)
 						case "note":
-							return line(`✓ ${story.notes[item.note].text}`)
-						case "reminder":
-							return line(`✓ ${story.reminders[item.reminder].text}`)
+						case "reminder": {
+							const note = item.kind === "note"
+							const record = note
+								? story.notes[item.note]
+								: story.reminders[item.reminder]
+							const title = note
+								? locale === "de"
+									? "Notiz hinzugefügt"
+									: "Added note"
+								: locale === "de"
+									? "Erinnerung hinzugefügt"
+									: "Added reminder"
+							return {
+								...line(record.text),
+								result: {
+									title,
+									people: [world.personIds[record.friend]],
+									reminders: !note,
+								},
+							}
+						}
 					}
 				}
 				function path(screen: DemoScreen) {
@@ -83,8 +105,15 @@ export function mountDemo(root: HTMLElement) {
 						),
 					)
 				}
+				// The demo begins in the conversation, with the composer at the
+				// bottom, even before the first scripted message has been sent.
 				const state = () =>
-					Message.Changed({ data: { ...snapshot(account, true, true), chat } })
+					Message.Changed({
+						data: {
+							...snapshot(account, true, true),
+							chat: chat.length ? chat : [line("")],
+						},
+					})
 				const post = (msg: PhoneMessage) =>
 					parent.postMessage(phoneMessage(msg), location.origin)
 				const frames = Subscription.make(
@@ -107,11 +136,10 @@ export function mountDemo(root: HTMLElement) {
 								const frame = demoFrameAt(locale, scene, progress)
 								showFrame(world, frame)
 								chat = [...frame.chat.entries.map(entry), ...visitorChat]
-								notice = frame.notification
-									? [frame.notification.title, frame.notification.body].join(
-											"\n",
-										)
-									: ""
+								notification.setAttribute(
+									"aria-hidden",
+									String(!frame.notification),
+								)
 								const target = path(frame.screen)
 								emit(Message.Navigated({ route: target }))
 								emit(state())
@@ -159,7 +187,15 @@ export function mountDemo(root: HTMLElement) {
 												: 0,
 									)
 									const field = root.querySelector("textarea")
-									if (field) field.scrollTop = field.scrollHeight
+									if (field) {
+										if (target.page === "assistant") {
+											field.placeholder =
+												locale === "de"
+													? "Erzähl Tilly von jemandem…"
+													: "Tell Tilly about someone…"
+										}
+										field.scrollTop = field.scrollHeight
+									}
 								})
 							}
 							function receive(e: MessageEvent) {
@@ -237,8 +273,8 @@ export function mountDemo(root: HTMLElement) {
 										line(action.text, true),
 										line(
 											locale === "de"
-												? "Öffne Tilly für ein eigenes Gespräch."
-												: "Open Tilly to start your own conversation.",
+												? "In der Demo kenne ich nur diese Geschichte. Öffne Tilly, dann merke ich mir, was du mir erzählst."
+												: "In the demo I only know this story. Open Tilly and I'll remember what you tell me.",
 										),
 									]
 									visitorChat.push(...exchange)
@@ -293,7 +329,7 @@ export function mountDemo(root: HTMLElement) {
 								)
 							return $.evolve(update($.model, event))
 						},
-						view: (h, m) => view(h, { ...m, notice }),
+						view,
 					})
 					.pipe(Component.provide(commands))
 				yield* BrowserHost.mountEffect(Demo, {}, root, { head: false })

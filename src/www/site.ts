@@ -67,6 +67,47 @@ function prose(h: H, document: Markdown.Document) {
 	})
 }
 
+function byline(h: H, meta: typeof Metadata.Type) {
+	return [
+		h.div.class("publication").children(
+			h.time.children(meta.pubDate),
+			meta.tags?.map(tag => h.span.children(tag)),
+		),
+		meta.author &&
+			h.div
+				.class("author")
+				.children(
+					h.img.attr("src", meta.author.avatar).attr("alt", meta.author.name),
+					h.div.children(meta.author.name, h.small.children(meta.author.role)),
+				),
+	]
+}
+
+const symbols: Record<string, string> = {
+	PersonHearts: "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0",
+	Bell: "M5 10a7 7 0 0 1 14 0c0 4 2 4 2 6q0 2-3 2H6q-3 0-3-2c0-2 2-2 2-6M9 18a3 3 0 0 0 6 0",
+	PhoneFill: "M8 2h8q3 0 3 3v14q0 3-3 3H8q-3 0-3-3V5q0-3 3-3M11 19h2",
+	Chat: "M7 3h10q5 0 5 5v6q0 5-5 5h-5l-4 3v-3H7q-5 0-5-5V8q0-5 5-5M7 11h.5m4 0h.5m4 0h.5",
+	Download:
+		"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M14 11a2 2 0 1 1-4 0 2 2 0 1 1 4 0M12 13v3",
+	CloudCheck: "M10 10a5 5 0 1 0-3 9h11a4 4 0 1 0-2-7M6 9a6 6 0 0 1 12 2",
+	Twitter: "M3 3h5l13 18h-5zM21 3l-7 8M10 14l-7 7",
+	Github:
+		"M9 22v-3q0-2 1-3Q2 15 4 7L4 3l4 2q4-1 8 0l4-2v4q2 8-6 9 1 1 1 3v3M9 20q-4 1-5-2l-2-1",
+}
+function symbol(h: H, name: string) {
+	return h.svg
+		.attrs({
+			viewBox: "0 0 24 24",
+			fill: "none",
+			stroke: "currentColor",
+			"stroke-width": "1.3",
+			"stroke-linecap": "round",
+			"aria-hidden": "true",
+		})
+		.children(h.path.attr("d", symbols[name]))
+}
+
 function landing(h: H, copy: typeof en, guide: boolean) {
 	const {
 		ProductDemo: demo,
@@ -93,14 +134,17 @@ function landing(h: H, copy: typeof en, guide: boolean) {
 						h.a
 							.class("badge")
 							.attr("href", hero.badge.href)
-							.children(hero.badge.text, " ↗"),
+							.children(
+								h.span.children(hero.badge.text),
+								hero.badge.description,
+								" →",
+							),
 						h.h1.children(hero.title),
 						h.p.children(hero.description),
 						h.div.children(
 							button(hero.primaryCta),
 							h.a.attr("href", "#tour").children(hero.secondaryCta.text, " ↓"),
 						),
-						ask(),
 					),
 				demo.scenes.slice(1).map((scene, index) =>
 					h.section
@@ -131,31 +175,50 @@ function landing(h: H, copy: typeof en, guide: boolean) {
 					),
 			),
 		),
-		h.section.attr("id", "story").children(
-			h.h2.children(story.title),
-			copy.story.map(text => h.p.children(text)),
-			h.blockquote.children(
-				story.testimonial.quote,
-				h.small.children(
-					story.testimonial.author.name,
-					" · ",
-					story.testimonial.author.title,
-				),
-			),
-		),
-		h.section.children(
-			h.h2.children(problems.title),
-			h.div
-				.class("grid")
-				.children(
-					problems.problems.map(p =>
-						h.article.children(
-							h.h3.children(p.name),
-							h.p.children(p.description),
-						),
+		h.section
+			.attr("id", "story")
+			.children(
+				h.h2.children(story.title),
+				h.div.children(
+					copy.story.map((text, i) =>
+						h.p.children(i ? h.b.children(text) : text),
 					),
 				),
-		),
+				h.blockquote.children(
+					"“",
+					story.testimonial.quote,
+					"”",
+					h.div
+						.class("author")
+						.children(
+							h.img
+								.attr("src", story.testimonial.author.avatar)
+								.attr("alt", ""),
+							h.div.children(
+								story.testimonial.author.name,
+								h.small.children(story.testimonial.author.title),
+							),
+						),
+				),
+			),
+		h.section
+			.class("problems")
+			.children(
+				h.div.children(
+					h.h2.children(problems.title),
+					h.p.children(problems.subtitle),
+				),
+				h.div
+					.class("grid")
+					.children(
+						problems.problems.map(p =>
+							h.article.children(
+								h.h3.children(p.name),
+								h.p.children(p.description),
+							),
+						),
+					),
+			),
 		h.section
 			.attr("id", "features")
 			.children(
@@ -166,20 +229,26 @@ function landing(h: H, copy: typeof en, guide: boolean) {
 					.children(
 						features.features.map(f =>
 							h.article.children(
+								symbol(h, f.icon),
 								h.h3.children(f.name),
 								h.p.children(f.description),
 							),
 						),
 					),
 			),
-		h.section.children(
-			h.h2.children(reviews.title),
-			h.div
-				.class("grid")
-				.children(
-					reviews.testimonials.map(t => h.blockquote.children(t.quote)),
-				),
-		),
+		h.section
+			.class("reviews")
+			.children(
+				h.h2.children(reviews.title),
+				h.p.children(reviews.subtitle),
+				h.div
+					.class("grid")
+					.children(
+						reviews.testimonials.map(t =>
+							h.blockquote.children("“", t.quote, "”"),
+						),
+					),
+			),
 		h.section
 			.attr("id", "experience")
 			.children(
@@ -192,7 +261,11 @@ function landing(h: H, copy: typeof en, guide: boolean) {
 							h.article
 								.class(t.featured ? "featured" : "")
 								.children(
-									h.h3.children(t.name, " · ", t.priceMonthly, t.priceSuffix),
+									h.h3.attr("id", t.id).children(t.name),
+									h.div.children(
+										h.strong.children(t.priceMonthly),
+										t.priceSuffix,
+									),
 									h.p.children(t.description),
 									h.ul.children(t.features.map(f => h.li.children(f))),
 									button({ href: t.href, text: t.ctaText }),
@@ -200,16 +273,23 @@ function landing(h: H, copy: typeof en, guide: boolean) {
 						),
 					),
 			),
-		h.section.attr("id", "faq").children(
-			h.h2.children(faq.title),
-			faq.faqs.map(q =>
-				h.details.children(
-					h.summary.children(q.question),
-					h.p.children(q.answer),
+		h.section
+			.attr("id", "faq")
+			.children(
+				h.h2.children(faq.title),
+				h.div.children(
+					faq.faqs.map(q =>
+						h.details
+							.attr("name", "faq")
+							.children(h.summary.children(q.question), h.p.children(q.answer)),
+					),
 				),
 			),
-		),
-		h.section.children(h.h2.children(cta.title), button(cta.primaryCta)),
+		h.section
+			.class("closing")
+			.children(
+				h.div.children(h.h2.children(cta.title), button(cta.primaryCta)),
+			),
 	)
 }
 
@@ -299,6 +379,10 @@ export function pages(options: { guide: boolean; origin: string }) {
 	for (const lang of ["en", "de"] as const) {
 		const copy = lang === "en" ? en : de
 		const home = `/${lang}/`
+		const blogDescription =
+			lang === "en"
+				? "Tips and tricks on being a better friend with Tilly"
+				: "Tipps und Tricks, um mit Tilly ein besserer Freund zu sein"
 		const posts = readdirSync("src/content/blog", { withFileTypes: true })
 			.filter(dir => dir.isDirectory())
 			.sort((a, b) => a.name.localeCompare(b.name, "en"))
@@ -312,46 +396,109 @@ export function pages(options: { guide: boolean; origin: string }) {
 			body: (h: H) => ReturnType<typeof landing>,
 		) {
 			const { Navbar: nav, Footer: footer } = copy
-			page(home + slug, lang, meta, h => {
-				const link = (item: { href: string; name: string }) =>
-					h.a
-						.attr(
-							"href",
-							item.href.startsWith("#") ? home + item.href : item.href,
-						)
-						.children(item.name)
-				return h.div.class("site").children(
-					h.header.children(
+			page(
+				home + slug,
+				lang,
+				meta,
+				h => {
+					const menu = lang === "en" ? "Menu" : "Menü"
+					const languages = nav.languages.map(item => ({
+						...item,
+						href: item.href + slug,
+					}))
+					const link = (item: { href: string; name: string }) =>
 						h.a
-							.class("brand")
-							.attr("href", home)
-							.children(
-								h.img
-									.attr("src", "/app/icons/icon-192x192.png")
-									.attr("alt", ""),
-								"Tilly",
-							),
-						h.nav
 							.attr(
-								"aria-label",
-								lang === "en" ? "Main navigation" : "Hauptnavigation",
+								"href",
+								item.href.startsWith("#") ? home + item.href : item.href,
 							)
-							.children(nav.navigation.map(link)),
-						h.a
-							.attr("href", `/${lang === "en" ? "de" : "en"}/${slug}`)
-							.attr("lang", lang === "en" ? "de" : "en")
-							.attr("aria-label", lang === "en" ? "Deutsch" : "English")
-							.children(lang === "en" ? "DE" : "EN"),
-						h.a.class("cta").attr("href", nav.cta.href).children(nav.cta.text),
-					),
-					body(h),
-					h.footer.children(
-						footer.navigation.main.map(link),
-						footer.navigation.social.map(link),
-						link({ name: "Feedback", href: home + "feedback" }),
-					),
-				)
-			})
+							.children(
+								item.href === "#experience" &&
+									lang === "en" &&
+									["feedback", "privacy", "imprint"].includes(slug)
+									? "Pricing"
+									: item.name,
+							)
+					return h.div.class("site").children(
+						h.header.children(
+							h.div.class("bar").children(
+								h.a
+									.class("brand")
+									.attr("aria-label", "Tilly")
+									.attr("href", home)
+									.children(
+										h.img.attr("src", "/favicon.ico").attr("alt", ""),
+										h.span.children("Tilly"),
+									),
+								h.nav
+									.attr(
+										"aria-label",
+										lang === "en" ? "Main navigation" : "Hauptnavigation",
+									)
+									.children(nav.navigation.map(link)),
+								h.button
+									.class("language")
+									.attr("popovertarget", "languages")
+									.attr("aria-label", lang === "en" ? "Language" : "Sprache")
+									.children(lang === "en" ? "🇺🇸" : "🇩🇪"),
+								h.div
+									.attr("id", "languages")
+									.attr("popover", "auto")
+									.children(languages.map(link)),
+								h.a
+									.class("cta")
+									.attr("href", nav.cta.href)
+									.children(nav.cta.text),
+								h.button
+									.class("menu-toggle")
+									.attr("commandfor", "mobile-menu")
+									.attr("command", "show-modal")
+									.attr("aria-label", menu)
+									.children(h.span),
+								h.dialog
+									.attr("id", "mobile-menu")
+									.attr("closedby", "any")
+									.attr("aria-labelledby", "menu-title")
+									.children(
+										h.strong.attr("id", "menu-title").children(menu),
+										h.p.children(
+											lang === "en"
+												? "Open the navigation to choose where you want to go."
+												: "Öffne die Navigation, um einen Bereich auszuwählen.",
+										),
+										h.button
+											.attr("commandfor", "mobile-menu")
+											.attr("command", "close")
+											.attr("aria-label", lang === "en" ? "Close" : "Schließen")
+											.children("×"),
+										nav.navigation.map(link),
+									),
+							),
+						),
+						body(h),
+						h.footer.children(
+							h.nav
+								.attr("aria-label", "Footer")
+								.children(footer.navigation.main.map(link)),
+							h.div.children(link(languages[0]), "•", link(languages[1])),
+							h.div
+								.class("social")
+								.children(
+									footer.navigation.social.map(item =>
+										h.a
+											.attr("href", item.href)
+											.attr("aria-label", item.name)
+											.children(symbol(h, item.icon)),
+									),
+								),
+							h.p.children(
+								`© ${new Date().getFullYear()} Tilly. All rights reserved.`,
+							),
+						),
+					)
+				},
+				`<script type="module">const menu = document.getElementById("mobile-menu"); menu.addEventListener("click", event => { if (event.target.closest("a")) menu.close() })</script>`,
+			)
 		}
 		site("", copy.MinimalMarketingLayout, h => landing(h, copy, options.guide))
 		site("404", { title: "404", description: "404" }, h =>
@@ -368,40 +515,36 @@ export function pages(options: { guide: boolean; origin: string }) {
 			"blog",
 			{
 				title: "Blog · Tilly",
-				description: copy.MinimalMarketingLayout.description,
+				description: blogDescription,
 			},
 			h =>
-				h.main.class("prose").children(
+				h.main.class("blog").children(
 					h.h1.children("Blog"),
+					h.p.children(blogDescription),
 					posts.map(p =>
 						h.article.children(
-							h.h2.children(
-								h.a
-									.attr("href", home + "blog/" + p.slug)
-									.children(p.meta.title),
-							),
-							h.time.children(p.meta.pubDate),
-							h.p.children(p.meta.description),
+							h.a
+								.attr("href", home + "blog/" + p.slug)
+								.children(
+									h.h2.children(p.meta.title),
+									h.p.children(p.meta.description),
+									byline(h, p.meta),
+								),
 						),
 					),
 				),
 		)
 		for (const p of posts)
 			site("blog/" + p.slug, p.meta, h =>
-				h.main.class("prose").children(
+				h.main.class("blog post").children(
 					h.a
 						.attr("href", home + "blog")
 						.class("back-to-blog")
 						.children(lang === "en" ? "← Back to blog" : "← Zurück zum Blog"),
 					h.h1.children(p.meta.title),
 					h.p.children(p.meta.description),
-					h.small.children(
-						p.meta.author?.name,
-						" · ",
-						h.time.children(p.meta.pubDate),
-						p.meta.tags?.map(tag => h.span.children(" · ", tag)),
-					),
-					prose(h, p.document),
+					byline(h, p.meta),
+					h.article.class("prose").children(prose(h, p.document)),
 				),
 			)
 		for (const slug of ["feedback", "privacy", "imprint"]) {

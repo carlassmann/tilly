@@ -202,6 +202,9 @@ body:has(.sheet[open]) {
 		margin: 0 auto 24px;
 	}
 	& .person .row {
+		& button {
+			height: 32px;
+		}
 		margin: 0 0 12px;
 	}
 	& .person h1 {
@@ -338,6 +341,34 @@ body:has(.sheet[open]) {
 	& .first > div svg {
 		width: 24px;
 		height: 24px;
+	}
+	& .first.invitation {
+		min-height: 50vh;
+		justify-content: center;
+		padding: 48px;
+		& svg {
+			width: 32px;
+			height: 32px;
+		}
+		& .auth {
+			display: flex;
+			flex-direction: column;
+			background: none;
+			width: min(100%, 384px);
+			height: auto;
+			margin: 0;
+		}
+		& button {
+			height: 36px;
+			font: 500 14px/20px Geist;
+			padding-inline: 13px;
+			flex: none;
+		}
+		@media (pointer: coarse) {
+			& button {
+				height: 44px;
+			}
+		}
 	}
 	& .first h2 {
 		margin-top: 16px;
@@ -492,7 +523,15 @@ body:has(.sheet[open]) {
 		position: relative;
 		overflow: hidden;
 	}
-	& article + article {
+	@media (max-width: 767px) {
+		& article {
+			margin-inline: -12px;
+		}
+		& .front {
+			padding-inline: 12px;
+		}
+	}
+	& article:not([data-person-id]) + article {
 		border-top: 1px solid var(--border);
 	}
 	& .front {
@@ -566,15 +605,29 @@ body:has(.sheet[open]) {
 		display: flex;
 		align-items: start;
 		animation: none;
-		gap: 4px;
+		gap: 0;
 	}
 	& .person-tools .actions button {
+		height: 36px;
+		background: color-mix(in oklab, var(--muted) 60%, transparent);
 		display: flex;
 		align-items: center;
 		gap: 6px;
 		min-height: 36px;
 		margin-bottom: 16px;
-		padding: 8px;
+		padding: 8px 12px;
+		font-size: 14px;
+		white-space: nowrap;
+		&:first-child {
+			border-radius: 24px 0 0 24px;
+		}
+		&:not(:first-child, :last-child) {
+			border-radius: 0;
+			border-left: 0;
+		}
+		&:nth-last-child(2) {
+			border-radius: 0 24px 24px 0;
+		}
 	}
 	& .person-tools .danger {
 		margin-left: auto;
@@ -587,8 +640,20 @@ body:has(.sheet[open]) {
 			height: 1px;
 			overflow: hidden;
 		}
+		& .person-tools .actions button {
+			justify-content: center;
+			padding: 0;
+			width: 44px;
+		}
+	}
+	@media (pointer: coarse) {
+		& .person-tools .actions button {
+			height: 44px;
+		}
+	}
+	@media (max-width: 350px) {
 		& .person-tools {
-			margin-left: min(76px, 15vw);
+			margin-left: 60px;
 		}
 	}
 	& .actions button {
@@ -630,12 +695,76 @@ body:has(.sheet[open]) {
 	}
 	& .identity {
 		display: grid;
-		grid-template-columns: 1fr auto;
+		grid-template-columns: minmax(0, 1fr) auto;
 		flex: 1;
 		min-width: 0;
 		align-items: start;
 		gap: 8px;
 		line-height: 16px;
+	}
+	& .person-name {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+	}
+	& .due-dot {
+		width: 8px;
+		height: 8px;
+		background: var(--primary);
+		border-radius: 50%;
+		flex: none;
+	}
+	& .identity .preview strong {
+		color: var(--primary);
+		font-weight: 700;
+	}
+	& .identity .preview {
+		white-space: normal;
+	}
+	& .identity mark {
+		background: #ffdf80;
+		color: #733e0a;
+	}
+	& .deleted-person .initial {
+		filter: grayscale(1);
+	}
+	& .deleted-person .countdown,
+	& .deleted-person .preview {
+		grid-column: 1/-1;
+		color: var(--muted-foreground);
+		font: 400 14px/20px Geist;
+	}
+	& .deleted-person .countdown {
+		font-size: 12px;
+	}
+	& .deleted-person .identity > strong,
+	& .deleted-person small {
+		color: var(--destructive);
+		display: flex;
+		gap: 4px;
+		align-items: center;
+	}
+	& .deleted-person .identity > strong {
+		display: block;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	& .deleted-person small svg {
+		width: 12px;
+		height: 12px;
+	}
+	& .restore-person button:not(.close) {
+		display: block;
+		width: 100%;
+		margin-top: 12px;
+		height: 48px;
+		color: white;
+		background: var(--primary);
+	}
+	& .restore-person button.danger {
+		background: var(--destructive);
 	}
 	& .entry a {
 		position: relative;
@@ -749,12 +878,63 @@ body:has(.sheet[open]) {
 		letter-spacing: normal;
 	}
 	& .sheet[role="alertdialog"] h2 {
-		padding-right: 36px;
-		font-size: 18px;
-		margin-bottom: 16px;
+		font: 500 18px/28px Geist;
+		grid-column: 1/-1;
 	}
 	& .sheet[role="alertdialog"] p {
-		margin-bottom: 16px;
+		color: var(--muted-foreground);
+		grid-column: 1/-1;
+		font: 400 14px/20px Geist;
+		margin-bottom: 18px;
+	}
+	& dialog.sheet[role="alertdialog"] {
+		inset: 0;
+		margin: auto;
+		width: min(448px, 100% - 32px);
+		border-radius: 26px;
+		animation: zoom 0.15s ease-out;
+		&.leaving {
+			animation: zoom 0.1s reverse forwards;
+		}
+		& .close,
+		& .handle {
+			display: none;
+		}
+		& .panel {
+			display: grid;
+			grid-template-columns: 1fr auto auto;
+			gap: 6px 8px;
+		}
+		& .panel label {
+			grid-column: 1/-1;
+			grid-row: 2;
+		}
+		& .panel button {
+			height: 36px;
+			border: 1px solid var(--border);
+		}
+		& .panel button:first-of-type {
+			grid-column: 2;
+		}
+		@media (max-width: 639px) {
+			width: min(320px, 100%);
+			padding: 24px;
+			text-align: center;
+			& .panel {
+				grid-template-columns: 1fr;
+			}
+			& .panel button {
+				height: 44px;
+			}
+			& .panel button:first-of-type {
+				grid-column: 1;
+				grid-row: 4;
+				margin-top: 2px;
+			}
+			& .panel button.danger {
+				grid-row: 3;
+			}
+		}
 	}
 	& .sheet[role="alertdialog"] .danger {
 		background: var(--destructive);
@@ -848,7 +1028,7 @@ body:has(.sheet[open]) {
 			display: none;
 		}
 		& .new {
-			width: 40px;
+			width: 44px;
 		}
 		@media (pointer: coarse) {
 			& .sheet #editor-title {

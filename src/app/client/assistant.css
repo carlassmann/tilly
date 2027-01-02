@@ -1,6 +1,47 @@
+.tilly .first.gate.assistant-gate {
+	width: 100%;
+	min-height: calc(100dvh - 12rem - env(safe-area-inset-bottom));
+	margin: 0 auto;
+	padding: 48px;
+	justify-content: center;
+	text-wrap: balance;
+	& p {
+		margin-bottom: 16px;
+	}
+	& .auth {
+		max-width: 384px;
+	}
+	& .auth button {
+		flex: none;
+	}
+	& button {
+		height: 44px;
+	}
+	& > button {
+		width: auto;
+	}
+	@media (pointer: fine) {
+		& button {
+			height: 36px;
+		}
+	}
+	@media (min-width: 640px) {
+		& .auth {
+			flex-direction: row;
+			justify-content: center;
+		}
+		& .auth button {
+			width: auto;
+		}
+	}
+	@media (min-width: 768px) {
+		min-height: calc(100dvh - 6rem);
+	}
+}
+
 .tilly .assistant {
 	max-width: 36rem;
-	margin: 48px auto 0;
+	margin: 0 auto;
 	overflow-wrap: anywhere;
 	& .first {
 		padding: 48px 0 24px;
@@ -9,25 +50,31 @@
 		width: 80px;
 		border-radius: 24px;
 	}
+	& .first h2 {
+		font: 600 30px/36px Geist;
+		padding-bottom: 8px;
+	}
 	& .first p {
 		max-width: 28rem;
 		margin-bottom: 0;
+		line-height: 20px;
+		text-wrap: wrap;
 	}
 	& .composer {
 		display: flex;
 		flex-direction: column;
 		align-items: end;
-		padding: 8px;
+		padding: 0 0 12px;
 		border: 1px solid var(--border);
-		border-radius: 24px;
-		margin-bottom: 20px;
-		background: var(--background);
+		border-radius: 18px;
+		margin-bottom: 24px;
+		background: color-mix(in srgb, var(--input) 30%, transparent);
 		transition:
 			box-shadow 0.3s,
 			background-color 0.3s;
 	}
 	& .composer:focus-within {
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent);
 	}
 	& textarea {
 		field-sizing: content;
@@ -36,8 +83,12 @@
 		background: transparent;
 		min-height: 80px;
 		max-height: min(240px, 30dvh);
-		padding: 8px;
+		padding: 8px 12px;
 		margin: 0;
+		@media (min-width: 768px) {
+			font-size: 14px;
+			line-height: 20px;
+		}
 	}
 	& button,
 	& .responding {
@@ -46,9 +97,74 @@
 		align-items: center;
 		min-height: 44px;
 	}
+	& .composer button {
+		margin: 8px 12px 0;
+		padding: 0 12px;
+		min-width: 44px;
+		justify-content: center;
+		border: 1px solid transparent;
+		@media (max-width: 767px) {
+			& span {
+				display: none;
+			}
+		}
+	}
+	& .composer .danger {
+		background: color-mix(in srgb, var(--destructive) 10%, transparent);
+	}
+	& textarea:disabled {
+		opacity: 0.5;
+	}
+	& .chat-hint {
+		border: 1px solid var(--border);
+		border-radius: 26px;
+		padding: 16px 16px 16px 42px;
+		font: 400 14px/20px Geist;
+		position: relative;
+		& strong {
+			font-weight: 500;
+		}
+		&::before {
+			content: "i";
+			position: absolute;
+			left: 16px;
+			top: 18px;
+			border-radius: 50%;
+			background: var(--foreground);
+			color: var(--background);
+			width: 16px;
+			text-align: center;
+			font: italic bold 12px/16px serif;
+		}
+		& small {
+			margin-top: 2px;
+		}
+		& button {
+			margin: 8px 0 0 auto;
+			background: var(--secondary);
+			padding-block: 0;
+		}
+	}
+	@media (pointer: fine) {
+		& .composer button,
+		& button.clear-chat {
+			min-height: 32px;
+		}
+		& .chat-actions button,
+		& .chat-hint button {
+			min-height: 36px;
+		}
+		& .composer button {
+			min-height: 36px;
+		}
+	}
 	& .starter {
+		padding-block: 0;
 		width: 100%;
 		text-align: left;
+		line-height: 20px;
+	}
+	& .starter + .starter {
 		margin-top: 8px;
 	}
 	& .mine {
@@ -65,10 +181,82 @@
 		padding: 0;
 		max-width: 100%;
 	}
-	& .reply button {
-		display: inline-flex;
-		margin: 8px 8px 0 0;
+	& .chat-confirm {
+		padding: 24px;
+		border-radius: 16px;
+		background: var(--card);
+		box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent);
+		font-weight: 500;
+		& fieldset,
+		& legend {
+			padding: 0;
+			margin: 0;
+			min-width: 0;
+			border: 0;
+		}
+		& legend {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			margin-bottom: 24px;
+		}
+		& small {
+			font-weight: 400;
+		}
+	}
+	& .chat-options,
+	& .chat-actions {
+		display: flex;
+		gap: 12px;
+		margin-top: 24px;
+		justify-content: flex-end;
+	}
+	& .chat-options {
+		flex-direction: column;
+		& label {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			font: 400 14px/21px Geist;
+			cursor: pointer;
+		}
+		& input {
+			width: 16px;
+			height: 16px;
+			margin: 0;
+			padding: 0;
+			accent-color: var(--primary);
+		}
+	}
+	& .chat-actions button {
+		padding-block: 0;
+		justify-content: center;
+		&:not(.primary) {
+			background: var(--secondary);
+		}
+	}
+	& .chat-tool {
 		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--card);
+		& summary {
+			display: flex;
+			gap: 12px;
+			align-items: center;
+			padding: 12px 16px;
+			font: 500 14px/20px Geist;
+			cursor: pointer;
+			& span {
+				flex: 1;
+			}
+		}
+		&[open] summary svg:last-child {
+			transform: rotate(180deg);
+		}
+		& .chat-result {
+			border-width: 1px 0 0;
+			border-radius: 0;
+		}
 	}
 	& .chat-result {
 		border: 1px solid var(--border);
@@ -105,12 +293,21 @@
 	}
 	@media (max-width: 767px) {
 		margin-top: 0;
+		& .chat-actions:not(.create) button {
+			flex: 1;
+		}
 	}
 }
 
 .tilly .conversation {
-	padding-bottom: calc(var(--composer-height, 106px) + var(--keyboard, 0px));
-	& form {
+	max-width: none;
+	padding-bottom: calc(
+		var(--composer-height, 110px) - 18px + var(--keyboard, 0px)
+	);
+	& h1 {
+		margin-bottom: 24px;
+	}
+	& .chat-compose {
 		position: fixed;
 		z-index: 1;
 		inset: auto 12px 12px;
@@ -122,20 +319,21 @@
 		margin: 0;
 		border-radius: 32px;
 		backdrop-filter: blur(24px);
-		background: color-mix(in srgb, var(--background) 70%, transparent);
+		background: color-mix(in srgb, var(--background) 50%, transparent);
 	}
 	& .composer:focus-within {
 		background: var(--background);
+		border-radius: 18px;
 	}
 	& textarea {
 		min-height: 44px;
 		max-height: min(144px, 30dvh);
 	}
 	@media (max-width: 767px) {
-		& form {
+		& .chat-compose {
 			bottom: calc(max(12px, env(safe-area-inset-bottom) - 16px) + 76px);
 		}
-		& form:has(textarea:focus) {
+		& .chat-compose:has(textarea:focus) {
 			bottom: calc(4px + var(--keyboard, 0px));
 		}
 	}

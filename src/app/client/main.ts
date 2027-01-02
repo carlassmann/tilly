@@ -41,10 +41,18 @@ export function mount(root: HTMLElement) {
 						return $.evolve(update($.model, event)).run(dismissLocal.make({}))
 					if (event._tag === "Completed" && event.runId === $.model.runId)
 						event = event.result
-					if (event._tag === "Go")
+					if (event._tag === "Go") {
+						const { notice, undo } = event
 						return $.run(
-							Navigate.make({ to: event.to, replace: event.replace }),
+							Navigate.make({ to: event.to, replace: event.replace }).pipe(
+								Command.map(result =>
+									result._tag === "Navigated"
+										? Message.Navigated({ route: result.route, notice, undo })
+										: result,
+								),
+							),
 						)
+					}
 					if (event._tag === "Run") {
 						if (!$.model.data || ($.model.busy && event.action._tag !== "Stop"))
 							return $

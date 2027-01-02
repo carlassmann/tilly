@@ -70,9 +70,12 @@ async function togglePin(
 		`[data-testid="${testIds.note.listItem}"][data-note-id="${args.noteId}"]`,
 	)
 	await row.scrollIntoViewIfNeeded()
-	await row.click()
+	await expect(row.locator("[aria-expanded]")).toHaveAttribute(
+		"aria-expanded",
+		"true",
+	)
 	await row.getByTestId(testIds.note.pinButton).click()
-	await expect(row.getByTestId(testIds.note.content)).toHaveText(/^★ /)
+	await expect(row.getByRole("img", { name: "Pinned" })).toBeVisible()
 	return { ok: true as const, id: args.noteId }
 }
 
@@ -84,7 +87,10 @@ async function deleteNote(
 		`[data-testid="${testIds.note.listItem}"][data-note-id="${args.noteId}"]`,
 	)
 	await row.scrollIntoViewIfNeeded()
-	await row.click()
+	await expect(row.locator("[aria-expanded]")).toHaveAttribute(
+		"aria-expanded",
+		"true",
+	)
 	await row.getByTestId(testIds.note.deleteButton).click()
 	await expect(row).toHaveCount(0)
 	return { ok: true as const, id: args.noteId }

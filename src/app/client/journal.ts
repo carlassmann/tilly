@@ -3,15 +3,7 @@ import { Mount } from "effect/ui"
 import { testIds } from "#shared/lib/test-ids"
 import { Action, Message, type Entry } from "./model"
 import { journalImages } from "./journal-images"
-import {
-	icon,
-	markdown,
-	photo,
-	relativeTime,
-	remove,
-	restore,
-	type UI,
-} from "./view"
+import { icon, markdown, photo, relativeTime, type UI } from "./view"
 import "./journal.css"
 
 // Highlight rendered text without altering the nodes owned by the Markdown view.
@@ -62,6 +54,20 @@ const SearchMatches = Mount.make(
 		}),
 )
 
+// Measure the unclipped content so both directions animate from the actual height.
+const NoteHeight = Mount.make("Note height", {}, (node: HTMLElement) =>
+	Effect.callback<never>(() => {
+		const observer = new ResizeObserver(([entry]) => {
+			node.style.setProperty(
+				"--note-height",
+				`${Math.ceil(entry.contentRect.height)}px`,
+			)
+		})
+		observer.observe(node.firstElementChild!)
+		return Effect.sync(() => observer.disconnect())
+	}),
+)
+
 // Keep Markdown selectable and its links independent of the disclosure button.
 const JournalEntry = Mount.make("Journal entry", {}, (node: HTMLElement) =>
 	Effect.callback<never>(() => {
@@ -88,65 +94,115 @@ function status(ui: UI, e: Entry) {
 		return e.deleted
 			? h.span
 					.class("danger")
-					.children(icon(h, "trash"), t(`Deleted ${ago}`, `Gelöscht ${ago}`))
+					.children(
+						icon(h, "trash"),
+						e.kind === "note" ? ago : t(`Deleted ${ago}`, `${ago} gelöscht`),
+					)
 			: h.span
 					.class("completed")
-					.children(icon(h, "check-lg"), t(`Done ${ago}`, `Erledigt ${ago}`))
+					.children(icon(h, "check-lg"), t(`Done ${ago}`, `${ago} erledigt`))
 	}
 	if (e.kind === "note") return relativeTime(ui, e.created ?? e.updated)
 	const date = Date.parse(e.date)
 	return h.span.class(e.date <= m.today ? "due" : "").children(
-		e.unit ? "↻ " : icon(h, "bell"),
-		Number.isNaN(date) ? e.date : dates[data.locale].format(date),
-		e.unit ? " · " : null,
 		e.unit
-			? new Intl.NumberFormat(data.locale, {
-					style: "unit",
-					unit: e.unit,
-					unitDisplay: "long",
-				}).format(Number(e.interval))
-			: null,
+			? icon(h, "arrow-repeat")
+			: h.svg
+					.attrs({
+						viewBox: "0 0 16 16",
+						fill: "none",
+						stroke: "currentColor",
+						"aria-hidden": "true",
+					})
+					.children(
+						h.path.attr(
+							"d",
+							"M3 1.5h10q2.5 0 2.5 2.5v9q0 2.5-2.5 2.5H3Q.5 15.5.5 13V4Q.5 1.5 3 1.5ZM.5 5.5h15M4 0v3M12 0v3",
+						),
+					),
+		Number.isNaN(date) ? e.date : dates[data.locale].format(date),
 	)
 }
 
 function actions(ui: UI, e: Entry, person: Entry | undefined) {
-	const { h, button, run, edit, go, t } = ui
+	const { h, run, edit, go, t, m } = ui
 	const { id, personId, kind } = e
-	const collapse = t("Show less", "Weniger anzeigen")
-	return h.div.class("actions").children(
+	const control = (
+		name: Parameters<typeof icon>[1],
+		label: string,
+		msg: Message,
+		testId?: string,
+	) =>
 		h.button
-			.attr("aria-label", collapse)
-			.attr("title", collapse)
-			.on("click", Message.Expand({ id }))
-			.children(icon(h, "chevron-up")),
-		e.deleted
-			? restore(ui, e)
-			: [
-					kind === "reminder"
-						? button(
-								e.done ? t("Reopen", "Öffnen") : t("Done", "Erledigt"),
+			.attr("aria-label", label)
+			.attr("data-testid", testId)
+			.prop("disabled", m.busy)
+			.on("click", msg)
+			.children(icon(h, name), h.span.children(label))
+	const ref = { id, personId, kind }
+	return h.div
+		.class("actions")
+		.children(
+			h.div.children(
+				control(
+					"chevron-up",
+					t("Show less", "Weniger anzeigen"),
+					Message.Expand({ id }),
+				),
+				e.deleted
+					? control(
+							"arrow-counterclockwise",
+							t("Restore", "Wiederherstellen"),
+							run(Action.Delete({ ...ref, deleted: false })),
+							testIds[kind].restoreButton,
+						)
+					: kind === "reminder"
+						? control(
+								e.done ? "arrow-counterclockwise" : "check-lg",
+								e.done
+									? t("Mark as Undone", "Als nicht erledigt markieren")
+									: t("Mark as Done", "Als erledigt markieren"),
 								run(Action.Complete({ id, personId, done: !e.done })),
 								testIds.reminder.doneToggle,
 							)
 						: null,
-					button(t("Edit", "Bearbeiten"), edit(e), testIds[kind].editButton),
-					kind === "note"
-						? button(
-								e.pinned ? t("Unpin", "Lösen") : t("Pin", "Anheften"),
-								run(Action.Pin({ id, personId, pinned: !e.pinned })),
-								testIds.note.pinButton,
-							)
-						: null,
-					person
-						? h.button
-								.attr("aria-label", person.name)
-								.attr("title", person.name)
-								.on("click", go(`people/${personId}?tab=${kind}s`))
-								.children(icon(h, "person-fill"))
-						: null,
-					remove(ui, e),
-				],
-	)
+				e.deleted || e.done
+					? null
+					: control(
+							"pencil-square",
+							t("Edit", "Bearbeiten"),
+							edit(e),
+							testIds[kind].editButton,
+						),
+				kind === "note" && !e.deleted
+					? control(
+							"pin",
+							e.pinned ? t("Unpin", "Lösen") : t("Pin", "Anheften"),
+							run(Action.Pin({ id, personId, pinned: !e.pinned })),
+							testIds.note.pinButton,
+						)
+					: null,
+				person
+					? control(
+							"person-fill",
+							t("View Person", "Person ansehen"),
+							go(`people/${personId}`),
+						)
+					: null,
+			),
+			e.deleted && e.shared
+				? null
+				: control(
+						"trash",
+						e.deleted
+							? t("Permanently Delete", "Endgültig löschen")
+							: t("Delete", "Löschen"),
+						e.deleted
+							? Message.Confirm({ action: Action.Purge(ref) })
+							: run(Action.Delete({ ...ref, deleted: true })),
+						e.deleted ? undefined : testIds[kind].deleteButton,
+					).class("danger"),
+		)
 }
 
 const indexes = new WeakMap<
@@ -221,28 +277,27 @@ export function journalRow(ui: UI, e: Entry) {
 										.class("journal-due")
 										.attr("title", t("Reminder due", "Erinnerung fällig"))
 								: null,
-							e.shared
+							note && !e.deleted && e.shared
 								? h.span
 										.attr("title", t("Shared", "Geteilt"))
 										.children(icon(h, "people"))
 								: null,
+							note && !e.deleted && e.pinned
+								? h.span
+										.class("journal-pin")
+										.attr("role", "img")
+										.attr("aria-label", t("Pinned", "Angeheftet"))
+										.children(icon(h, "pin-fill"))
+								: null,
 						),
 						note
-							? h.div
-									.class(overflow ? "journal-preview" : "")
+							? (overflow
+									? h.div.class("journal-preview").onMount(NoteHeight({}))
+									: h.div
+								)
 									.attr("id", `journal-${e.id}`)
 									.attr("data-testid", testIds.note.content)
-									.children(
-										h.div.children(
-											e.pinned
-												? h.span
-														.class("journal-pin")
-														.attr("title", t("Pinned", "Angeheftet"))
-														.children("★ ")
-												: null,
-											markdown(h, e.content, !open),
-										),
-									)
+									.children(h.div.children(markdown(h, e.content)))
 							: h.p
 									.attr("id", `journal-${e.id}`)
 									.attr("data-testid", testIds.reminder.text)

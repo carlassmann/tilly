@@ -4,6 +4,7 @@ import { Html, HtmlServer } from "effect/ui/html"
 import { answerQuestion, lines } from "./chat"
 import { blank, initial, Message, Model, route } from "./model"
 import { view } from "./view"
+import { undoTarget } from "./tool-undo"
 
 function output(tool: string, value: unknown) {
 	return { type: `tool-${tool}`, state: "output-available", output: value }
@@ -12,6 +13,55 @@ function output(tool: string, value: unknown) {
 function history(parts: unknown[], locale = "en") {
 	return lines([JSON.stringify({ role: "assistant", parts })], locale)
 }
+
+test("Undo is offered only for complete tool results matching the current journal revision", () => {
+	const updatedAt = "2027-01-03T10:00:00.000Z"
+	const current = {
+		personId: "ada",
+		noteId: "n",
+		content: "Hello",
+		pinned: false,
+		createdAt: updatedAt,
+		updatedAt,
+	}
+	const [created, edited, missing, mismatched] = history([
+		output("addNote", { current }),
+		output("editNote", {
+			current,
+			previous: { ...current, content: "before" },
+		}),
+		output("editNote", { current }),
+		output("editNote", { current, previous: { ...current, noteId: "other" } }),
+	])
+	const note = {
+		...blank("note", "ada", ""),
+		content: "Hello",
+		id: "n",
+		updated: Date.parse(updatedAt),
+		deleted: false,
+		done: false,
+		shared: false,
+	}
+	expect([
+		created.undo?.operation,
+		edited.undo?.operation,
+		missing.undo,
+		mismatched.undo,
+		undoTarget([note], created.undo!)?.id,
+		undoTarget([{ ...note, updated: note.updated + 1 }], created.undo!),
+		undoTarget([{ ...note, personId: "other" }], created.undo!),
+	]).toMatchInlineSnapshot(`
+	  [
+	    "create",
+	    "update",
+	    undefined,
+	    undefined,
+	    "n",
+	    undefined,
+	    undefined,
+	  ]
+	`)
+})
 
 test("saved results stay in order and only pending calls have choices", () => {
 	const chat = history([

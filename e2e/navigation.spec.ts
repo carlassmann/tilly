@@ -2,12 +2,30 @@ import { test, expect } from "@playwright/test"
 import { testIds } from "../src/shared/lib/test-ids"
 import { createPerson } from "./person-helpers"
 
+test("malformed invitations and signed-out invitations offer different ways forward", async ({
+	page,
+}) => {
+	await page.goto("/app/invite#bad")
+	await expect(
+		page.getByRole("heading", { name: "Invalid invite link" }),
+	).toBeVisible()
+	await page.getByRole("button", { name: "Go to People" }).click()
+	await expect(page).toHaveURL(/\/app\/people$/)
+	await page.goto(
+		"/app/invite#/person/co_test/invite/co_group/inviteSecret_demo",
+	)
+	await expect(
+		page.getByRole("heading", { name: "Sign in to accept invite" }),
+	).toBeVisible()
+	await expect(page.getByRole("button", { name: "Sign Up" })).toBeVisible()
+})
+
 test("avatar crop can be cancelled, retried and saved", async ({ page }) => {
 	await page.goto("/app/people")
 	await page.getByTestId(testIds.person.newButton).click()
 	await page.getByTestId(testIds.person.formNameInput).fill("Jo")
 	const input = page.locator("dialog.sheet input[type=file]")
-	const crop = page.getByRole("dialog", { name: "Crop image" })
+	const crop = page.getByRole("dialog", { name: "Crop Avatar" })
 	await input.setInputFiles("public/app/icons/icon-192x192.png")
 	await expect(crop).toBeVisible()
 	await page.keyboard.press("Escape")
@@ -15,7 +33,7 @@ test("avatar crop can be cancelled, retried and saved", async ({ page }) => {
 	await input.setInputFiles("public/app/icons/icon-192x192.png")
 	await crop.getByRole("slider").press("End")
 	await crop.locator("canvas").press("ArrowLeft")
-	await crop.getByRole("button", { name: "Apply" }).click()
+	await crop.getByRole("button", { name: "Crop", exact: true }).click()
 	await expect(crop).toBeHidden()
 	await page.getByTestId(testIds.person.formSubmit).click()
 	await expect(page.locator("img.photo")).toBeVisible()

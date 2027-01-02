@@ -2,17 +2,23 @@ import { Effect, Result } from "effect"
 import { Mount } from "effect/ui"
 import { type Html, Markdown, MarkdownParser } from "effect/ui/html"
 import { list, listEditor } from "./lists"
+import { extractHashtags } from "../features/people/lib/list-utilities"
 import { tour } from "./tour"
 import { status } from "./pwa"
 import { editor } from "./editor"
 import { settings } from "./settings"
 import { assistant } from "./assistant"
 import { journalRow } from "./journal"
-import { invitation, inviteLink } from "./sharing"
+import { invitation } from "./sharing"
 import { testIds } from "#shared/lib/test-ids"
-import { extractHashtags } from "../features/people/lib/list-utilities"
 import { Photo } from "./media"
-import { togglePersonTag } from "./person-detail"
+import {
+	personOptions,
+	deletedPerson,
+	restorePerson,
+	highlight,
+	summary,
+} from "./person-detail"
 import "./person-detail.css"
 import { icons } from "./icons"
 import { Tap, Sheet, Swipe, TouchSurface } from "./motion"
@@ -85,11 +91,19 @@ function controls(h: H, m: Model, data: Snapshot) {
 		note: t("Add note", "Notiz hinzufügen"),
 		reminder: t("Add reminder", "Erinnerung hinzufügen"),
 	}
+	const duePeople = new Set(
+		data.entries
+			.filter(
+				e =>
+					e.kind === "reminder" && !e.done && !e.deleted && e.date <= m.today,
+			)
+			.map(e => e.personId),
+	)
 	const people = data.entries.filter(e => e.kind === "person" && !e.deleted)
-	return { h, m, data, t, button, run, go, edit, title, add, people }
+	return { h, m, data, t, button, run, go, edit, title, add, people, duePeople }
 }
 export type UI = ReturnType<typeof controls>
-export { markdown, photo, icon, remove, restore, relativeTime, authButtons }
+export { markdown, photo, icon, restore, relativeTime, authButtons }
 
 function icon(h: H, name: keyof typeof icons) {
 	return h.svg
@@ -199,6 +213,12 @@ export function view(h: H, m: Model) {
 			e.date <= m.today &&
 			activePeople.has(e.personId),
 	).length
+	const trashed =
+		m.route.page === "people" && !m.confirm && m.expanded
+			? data.entries.find(
+					e => e.kind === "person" && e.deleted && e.id === m.expanded,
+				)
+			: undefined
 	const welcome = page === "welcome" || page === "tour"
 	return h.main
 		.class("tilly")
@@ -238,7 +258,7 @@ export function view(h: H, m: Model) {
 				? h.p.class("error").attr("role", "alert").children(m.error)
 				: null,
 			m.notice.includes("/app/invite#/person/")
-				? inviteLink(ui)
+				? null
 				: m.notice
 					? h.p
 							.key(`notice:${m.runId}`)
@@ -252,13 +272,20 @@ export function view(h: H, m: Model) {
 							)
 					: null,
 			screen(ui),
+			trashed ? restorePerson(ui, trashed) : null,
 			m.confirm || m.list || m.draft
 				? h.dialog
 						.key(m.confirm ? "confirmation" : m.list ? "list-editor" : "editor")
 						.class("sheet")
 						.attr("role", m.confirm ? "alertdialog" : "dialog")
-						.attr("aria-label", m.list ? t("List", "Liste") : undefined)
-						.attr("aria-labelledby", m.list ? undefined : "editor-title")
+						.attr(
+							"aria-label",
+							m.list && !m.confirm ? t("List", "Liste") : undefined,
+						)
+						.attr(
+							"aria-labelledby",
+							m.list && !m.confirm ? undefined : "editor-title",
+						)
 						.onMount(Sheet({}))
 						.children(
 							h.div.class("handle"),
@@ -286,41 +313,47 @@ export function view(h: H, m: Model) {
 											h.h2
 												.attr("id", "editor-title")
 												.children(
-													m.confirm._tag === "Revoke"
+													m.confirm._tag === "SaveList"
 														? t(
-																"Revoke access for this invite?",
-																"Zugriff für diese Einladung widerrufen?",
+																`Delete ${m.confirm.list.oldTag} List`,
+																`Liste ${m.confirm.list.oldTag} löschen`,
 															)
-														: m.confirm._tag === "Delete"
+														: m.confirm._tag === "Revoke"
 															? t(
-																	"Move this person to the trash?",
-																	"Diese Person in den Papierkorb verschieben?",
+																	"Revoke access for this invite?",
+																	"Zugriff für diese Einladung widerrufen?",
 																)
-															: m.confirm._tag === "Import"
-																? t(
-																		"Add the backup to your existing people? This may create duplicates.",
-																		"Sicherung hinzufügen? Es können Duplikate entstehen.",
-																	)
-																: m.confirm._tag === "Erase"
+															: m.confirm._tag === "Delete"
+																? t("Delete Person", "Person löschen")
+																: m.confirm._tag === "Import"
 																	? t(
-																			"Permanently delete all people and chats?",
-																			"Alle Personen und Chats endgültig löschen?",
+																			"Add the backup to your existing people? This may create duplicates.",
+																			"Sicherung hinzufügen? Es können Duplikate entstehen.",
 																		)
-																	: m.confirm._tag === "Purge"
+																	: m.confirm._tag === "Erase"
 																		? t(
-																				"Permanently delete this item?",
-																				"Eintrag endgültig löschen?",
+																				"Permanently delete all people and chats?",
+																				"Alle Personen und Chats endgültig löschen?",
 																			)
-																		: m.confirm._tag === "Leave"
+																		: m.confirm._tag === "Purge"
 																			? t(
-																					"Remove this person from your list? Others will keep their access.",
-																					"Person aus deiner Liste entfernen? Andere behalten ihren Zugriff.",
+																					"Permanently delete this item?",
+																					"Eintrag endgültig löschen?",
 																				)
-																			: t("Are you sure?", "Bist du sicher?"),
+																			: m.confirm._tag === "Leave"
+																				? t(
+																						"Remove this person from your list? Others will keep their access.",
+																						"Person aus deiner Liste entfernen? Andere behalten ihren Zugriff.",
+																					)
+																				: t("Are you sure?", "Bist du sicher?"),
 												),
-											m.confirm._tag === "Revoke"
-												? revocation(ui, m.confirm.group)
-												: null,
+											m.confirm._tag === "SaveList"
+												? listDeletion(ui, m.confirm.list.oldTag)
+												: m.confirm._tag === "Delete"
+													? deleteDescription(ui, m.confirm.id)
+													: m.confirm._tag === "Revoke"
+														? revocation(ui, m.confirm.group)
+														: null,
 											button(
 												t("Cancel", "Abbrechen"),
 												Message.Confirm({ action: null }),
@@ -342,7 +375,11 @@ export function view(h: H, m: Model) {
 												m.confirmation !== "delete all my data"
 												? null
 												: button(
-														t("Confirm", "Bestätigen"),
+														m.confirm._tag === "SaveList"
+															? t("Delete", "Löschen")
+															: m.confirm._tag === "Delete"
+																? t("Delete Person", "Person löschen")
+																: t("Confirm", "Bestätigen"),
 														run(m.confirm),
 														m.confirm._tag === "Delete"
 															? testIds.person.deleteConfirmButton
@@ -359,6 +396,27 @@ export function view(h: H, m: Model) {
 				: null,
 		)
 }
+function listDeletion({ h, t, people }: UI, tag: string) {
+	const count = people.filter(p =>
+		extractHashtags(p.content).includes(tag),
+	).length
+	return h.p.children(
+		t(
+			`This will remove ${tag} from ${count} people. This action cannot be undone.`,
+			`Dies entfernt ${tag} von ${count} Personen. Diese Aktion kann nicht rückgängig gemacht werden.`,
+		),
+	)
+}
+function deleteDescription({ h, t, people }: UI, id: string) {
+	const name =
+		people.find(p => p.id === id)?.name ?? t("this person", "diese Person")
+	return h.p.children(
+		t(
+			`Delete ${name}? You can restore this person and their notes and reminders for 30 days.`,
+			`${name} löschen? Du kannst diese Person mit ihren Notizen und Erinnerungen 30 Tage lang wiederherstellen.`,
+		),
+	)
+}
 function revocation({ h, t, m }: UI, group: string) {
 	const access = m.access.find(a => a.group === group)
 	return h.p.children(
@@ -372,7 +430,7 @@ function revocation({ h, t, m }: UI, group: string) {
 }
 
 function screen(ui: UI) {
-	const { h, m, t, button, run, data, edit } = ui
+	const { h, m, t, button, data } = ui
 	const { page, id, tab } = m.route
 	switch (page) {
 		case "welcome":
@@ -389,179 +447,74 @@ function screen(ui: UI) {
 			if (!p)
 				return h.p.children(t("Person unavailable", "Person nicht verfügbar"))
 			const actions = t("Actions", "Aktionen")
-			const canManageAccess = !p.shared && data.signedIn
 			const toggle = Message.Expand({ id })
 			const open =
 				!p.deleted && !m.draft && !m.confirm && !m.list && m.expanded === id
-			const tags = open
-				? [
-						...new Set(ui.people.flatMap(e => extractHashtags(e.content))),
-					].sort()
-				: []
-			const memberships = extractHashtags(p.content)
 			const avatar = p.images.length
 				? photo(h, p.images[0], 192).attr("alt", p.name)
 				: h.span.class("initial").children(Array.from(p.name)[0] ?? "")
-			return h.div.class("person-detail").children(
-				h.section
-					.class("person")
-					.children(
-						p.deleted
-							? avatar
-							: h.button
-									.class("person-avatar")
-									.attr("type", "button")
-									.attr("aria-label", `${actions}: ${p.name}`)
-									.attr("aria-haspopup", "dialog")
-									.prop("disabled", m.busy)
-									.on("click", toggle)
-									.children(avatar),
-						h.div
-							.class("person-info")
-							.children(
-								h.div
-									.class("row")
-									.children(
-										h.h1
-											.attr("data-testid", testIds.person.detailName)
-											.children(p.name),
-										p.shared && p.deleted
-											? leave(ui, id)
-											: p.deleted
-												? restore(ui, p)
-												: button(
-														actions,
-														toggle,
-														testIds.person.actionsTrigger,
-													).attr("aria-haspopup", "dialog"),
-									),
-								p.content
-									? h.p
-											.attr("data-testid", testIds.person.detailSummary)
-											.children(
-												p.content
-													.split(/(#[a-zA-Z0-9_]+)/)
-													.map((part, i) =>
-														i % 2 ? h.strong.children(part) : part,
-													),
-											)
-									: null,
-								p.shared
-									? h.small.children(t("Shared with you", "Mit dir geteilt"))
-									: null,
-								h.small.children(
-									t("added ", "hinzugefügt "),
-									relativeTime(ui, p.created ?? p.updated),
-									p.created !== undefined && p.updated !== p.created
-										? t(" • Updated ", " • Aktualisiert ") +
-												relativeTime(ui, p.updated)
-										: null,
-								),
-							),
-					),
-				p.deleted ? null : list(ui, tab),
-				open
-					? h.dialog
-							.class("sheet person-actions")
-							.attr("aria-labelledby", "person-actions-title")
-							.onMount(Sheet({}))
-							.children(
-								h.div.class("handle"),
-								h.button
-									.class("close")
-									.attr("aria-label", t("Close", "Schließen"))
-									.prop("disabled", m.busy)
-									.on("click", toggle)
-									.children(icon(h, "x-lg")),
-								h.h2.attr("id", "person-actions-title").children(actions),
-								m.error
-									? h.p.class("error").attr("role", "alert").children(m.error)
-									: null,
-								h.div.class("person-options").children(
-									canManageAccess
-										? h.small.children(
-												t(
-													`Anyone with the link can view and edit ${p.name}’s profile, notes and reminders.`,
-													`Wer den Link hat, kann das Profil, die Notizen und die Erinnerungen von ${p.name} ansehen und bearbeiten.`,
-												),
-												data.plus
-													? ""
-													: t(
-															" Creating links requires Plus.",
-															" Zum Erstellen von Links brauchst du Plus.",
-														),
-											)
-										: null,
-									canManageAccess && data.plus
-										? button(
-												t("Create invite link", "Einladungslink erstellen"),
-												run(Action.Invite({ id })),
-											)
-										: null,
-									canManageAccess
-										? button(
-												t("Manage access", "Zugriff verwalten"),
-												run(Action.Access({ id })),
-											)
-										: null,
-									(canManageAccess ? m.access : []).map(a =>
-										h.div.key(a.group).children(
-											h.small.children(
-												a.pending
-													? t(
-															`Pending invite · Created ${a.members}`,
-															`Offene Einladung · Erstellt am ${a.members}`,
-														)
-													: t(
-															`Active access · ${a.members}`,
-															`Aktiver Zugriff · ${a.members}`,
-														),
-											),
-											button(
-												a.pending
-													? t("Cancel invite", "Einladung zurückziehen")
-													: t("Remove access", "Zugriff entziehen"),
-												Message.Confirm({
-													action: Action.Revoke({ id, group: a.group }),
-												}),
-												undefined,
-												"danger",
-											),
+			return h.div
+				.class("person-detail")
+				.children(
+					h.section
+						.class("person")
+						.children(
+							p.deleted
+								? avatar
+								: h.button
+										.class("person-avatar")
+										.attr("type", "button")
+										.attr("aria-label", `${actions}: ${p.name}`)
+										.attr("aria-haspopup", "dialog")
+										.prop("disabled", m.busy)
+										.on("click", toggle)
+										.children(avatar),
+							h.div
+								.class("person-info")
+								.children(
+									h.div
+										.class("row")
+										.children(
+											h.h1
+												.attr("data-testid", testIds.person.detailName)
+												.children(p.name),
+											p.shared && p.deleted
+												? leave(ui, id)
+												: p.deleted
+													? restore(ui, p)
+													: button(
+															actions,
+															toggle,
+															testIds.person.actionsTrigger,
+														).attr("aria-haspopup", "dialog"),
 										),
+									p.content
+										? h.p
+												.attr("data-testid", testIds.person.detailSummary)
+												.children(
+													p.content
+														.split(/(#[a-zA-Z0-9_]+)/)
+														.map((part, i) =>
+															i % 2 ? h.strong.children(part) : part,
+														),
+												)
+										: null,
+									p.shared
+										? h.small.children(t("Shared with you", "Mit dir geteilt"))
+										: null,
+									h.small.children(
+										t("added ", "hinzugefügt "),
+										relativeTime(ui, p.created ?? p.updated),
+										p.created !== undefined && p.updated !== p.created
+											? t(" • Updated ", " • Aktualisiert ") +
+													relativeTime(ui, p.updated)
+											: null,
 									),
-									h.details.children(
-										h.summary.children(t("Manage lists", "Listen verwalten")),
-										tags.map(tag => {
-											const member = memberships.includes(tag)
-											const draft = {
-												...p,
-												content: togglePersonTag(p.content, tag),
-											}
-											return button(
-												`${member ? t("Remove", "Entfernen") : t("Add", "Hinzufügen")} ${tag}`,
-												run(Action.Save({ draft })),
-												undefined,
-												member ? "danger" : "",
-											).key(tag)
-										}),
-										button(
-											t("New list", "Neue Liste"),
-											Message.List({
-												list: { name: "", oldTag: "", selected: [id] },
-											}),
-										),
-									),
-									button(
-										t("Edit Person", "Person bearbeiten"),
-										edit(p),
-										testIds.person.editButton,
-									),
-									p.shared ? leave(ui, id) : remove(ui, p),
-									button(t("Cancel", "Abbrechen"), toggle),
 								),
-							)
-					: null,
-			)
+						),
+					p.deleted ? null : list(ui, tab),
+					open ? personOptions(ui, p) : null,
+				)
 		}
 		case "invite":
 			return invitation(ui)
@@ -579,20 +532,6 @@ function leave({ button, t }: UI, id: string) {
 		t("Remove from my list", "Aus meiner Liste entfernen"),
 		Message.Confirm({ action: Action.Leave({ id }) }),
 		undefined,
-		"danger",
-	)
-}
-function remove({ button, t }: UI, e: Entry) {
-	const action = Action.Delete({
-		kind: e.kind,
-		id: e.id,
-		personId: e.personId,
-		deleted: true,
-	})
-	return button(
-		t("Delete", "Löschen"),
-		e.kind === "person" ? Message.Confirm({ action }) : Message.Run({ action }),
-		testIds[e.kind].deleteButton,
 		"danger",
 	)
 }
@@ -697,7 +636,7 @@ export function row(ui: UI, e: Entry) {
 								person ? "file-earmark-text" : reminder ? "check-lg" : "pin",
 							),
 							person
-								? t("Note", "Notiz")
+								? t("Add Note", "Notiz hinzufügen")
 								: reminder
 									? e.done
 										? t("Reopen", "Öffnen")
@@ -721,77 +660,107 @@ export function row(ui: UI, e: Entry) {
 							.attr("inert", "")
 							.on(
 								"click",
-								person
-									? Message.Confirm({
-											action: Action.Delete({
-												kind,
-												id,
-												personId,
-												deleted: true,
-											}),
-										})
-									: run(Action.Delete({ kind, id, personId, deleted: true })),
+								run(Action.Delete({ kind, id, personId, deleted: true })),
 							)
 							.children(icon(h, "trash"), t("Delete", "Löschen"))
 					: null,
 			h.div.class("front").children(
-				person
-					? h.div.class("entry").children(
-							personLink()
-								.attr("aria-label", e.name)
-								.children(
-									e.images.length
-										? photo(h, e.images[0], 96)
-										: h.span.class("initial").children(e.name.slice(0, 1)),
+				person && e.deleted
+					? deletedPerson(ui, e)
+					: person
+						? h.div.class("entry").children(
+								personLink()
+									.attr("aria-label", e.name)
+									.children(
+										e.images.length
+											? photo(h, e.images[0], 96)
+											: h.span.class("initial").children(e.name.slice(0, 1)),
+									),
+								h.div.class("identity").children(
+									h.div
+										.class("person-name")
+										.children(
+											personLink().children(highlight(ui, e.name)),
+											e.shared ? icon(h, "people") : null,
+											ui.duePeople.has(id)
+												? h.span
+														.class("due-dot")
+														.attr(
+															"title",
+															t("Reminder due", "Erinnerung fällig"),
+														)
+												: null,
+										),
+									h.small.children(relativeTime(ui, e.updated)),
+									h.button
+										.class("summary")
+										.attr("aria-expanded", open ? "true" : "false")
+										.attr(
+											"aria-label",
+											`${t("Actions", "Aktionen")}: ${e.name}`,
+										)
+										.on("click", toggle)
+										.children(
+											h.span.class("preview").children(summary(ui, e.content)),
+										),
 								),
-							h.div.class("identity").children(
-								personLink().children(e.name),
-								h.small.children(relativeTime(ui, e.updated)),
-								h.button
-									.class("summary")
-									.attr("aria-expanded", open ? "true" : "false")
-									.attr("aria-label", `${t("Actions", "Aktionen")}: ${e.name}`)
-									.on("click", toggle)
-									.children(h.span.class("preview").children(e.content)),
-							),
-						)
-					: journalRow(ui, e),
-				person
+							)
+						: journalRow(ui, e),
+				person && !e.deleted
 					? h.div
 							.class("person-tools")
 							.attr("inert", open ? undefined : "")
 							.children(
-								h.div
-									.class("actions")
-									.children(
-										h.button
-											.attr("aria-label", t("Collapse", "Einklappen"))
-											.on("click", toggle)
-											.children(icon(h, "chevron-up")),
-										e.deleted
-											? restore(ui, e)
-											: [
-													h.button
-														.on("click", secondary)
-														.children(
-															icon(h, "file-earmark-text"),
-															h.span.children(t("Note", "Notiz")),
-														),
-													h.button
-														.on("click", edit(blank("reminder", id, m.today)))
-														.children(
-															icon(h, "bell"),
-															h.span.children(t("Reminder", "Erinnerung")),
-														),
-													h.button
-														.on("click", detail)
-														.children(
-															icon(h, "person-fill"),
-															h.span.children(t("Person", "Person")),
-														),
-													e.shared ? leave(ui, id) : remove(ui, e),
-												],
-									),
+								h.div.class("actions").children(
+									h.button
+										.attr("aria-label", t("Collapse", "Einklappen"))
+										.on("click", toggle)
+										.children(
+											icon(h, "chevron-up"),
+											h.span.children(t("Show less", "Weniger anzeigen")),
+										),
+									h.button
+										.attr("aria-label", t("Note", "Notiz"))
+										.on("click", secondary)
+										.children(
+											icon(h, "file-earmark-text"),
+											h.span.children(t("Add Note", "Notiz hinzufügen")),
+										),
+									h.button
+										.on("click", edit(blank("reminder", id, m.today)))
+										.children(
+											icon(h, "bell"),
+											h.span.children(
+												t("Add Reminder", "Erinnerung hinzufügen"),
+											),
+										),
+									h.button
+										.on("click", detail)
+										.children(
+											icon(h, "person-fill"),
+											h.span.children(t("View Person", "Person anzeigen")),
+										),
+									e.shared
+										? leave(ui, id)
+										: h.button
+												.class("danger")
+												.attr("data-testid", ids.deleteButton)
+												.on(
+													"click",
+													run(
+														Action.Delete({
+															kind,
+															id,
+															personId,
+															deleted: true,
+														}),
+													),
+												)
+												.children(
+													icon(h, "trash"),
+													h.span.children(t("Delete", "Löschen")),
+												),
+								),
 							)
 					: null,
 			),

@@ -1,7 +1,7 @@
 import { Effect } from "effect"
 import { Mount } from "effect/ui"
 import { Action } from "./model"
-import { authButtons, type UI } from "./view"
+import { authButtons, icon, type UI } from "./view"
 
 const InviteLink = Mount.make("Share invitation", {}, (node: HTMLElement) =>
 	Effect.callback<never>(() => {
@@ -71,46 +71,60 @@ export function inviteLink({ h, t, m, data }: UI) {
 
 export function invitation(ui: UI) {
 	const { h, m, t, data, button, go, run } = ui
+	if (!m.route.validInvite)
+		return h.section
+			.class("first invitation")
+			.children(
+				h.div.children(icon(h, "exclamation-triangle")),
+				h.h2.children(t("Invalid invite link", "Ungültiger Einladungslink")),
+				h.p.children(
+					t(
+						"This invite link is invalid or has expired. Ask the person who shared it to send a new one.",
+						"Dieser Einladungslink ist ungültig oder abgelaufen. Bitte die Person, die ihn geteilt hat, einen neuen zu senden.",
+					),
+				),
+				button(
+					t("Go to People", "Zu Personen"),
+					go("people"),
+					undefined,
+					"primary",
+				),
+			)
+	if (m.online && !data.signedIn && !m.busy)
+		return h.section
+			.class("first invitation")
+			.children(
+				h.h2.children(
+					t("Sign in to accept invite", "Anmelden um Einladung anzunehmen"),
+				),
+				h.p.children(
+					t(
+						"You've been invited to collaborate. Sign in or create an account to continue.",
+						"Du wurdest zur Zusammenarbeit eingeladen. Melde dich an oder erstelle ein Konto um fortzufahren.",
+					),
+				),
+				authButtons(ui),
+			)
 	return h.section
 		.class("welcome")
 		.children(
 			h.h1.children(t("Invitation", "Einladung")),
-			!m.route.validInvite
-				? [
-						h.p.children(
+			m.busy
+				? h.p
+						.attr("role", "status")
+						.children(t("Opening invitation…", "Einladung wird geöffnet…"))
+				: !m.online
+					? h.p.children(
 							t(
-								"This invitation is invalid. Ask for a new link.",
-								"Diese Einladung ist ungültig. Bitte um einen neuen Link.",
+								"Connect to the internet to open this invitation.",
+								"Verbinde dich mit dem Internet, um diese Einladung zu öffnen.",
 							),
+						)
+					: button(
+							t("Accept invitation", "Einladung annehmen"),
+							run(Action.Accept()),
+							undefined,
+							"primary",
 						),
-						button(t("People", "Personen"), go("people")),
-					]
-				: m.busy
-					? h.p
-							.attr("role", "status")
-							.children(t("Opening invitation…", "Einladung wird geöffnet…"))
-					: !m.online
-						? h.p.children(
-								t(
-									"Connect to the internet to open this invitation.",
-									"Verbinde dich mit dem Internet, um diese Einladung zu öffnen.",
-								),
-							)
-						: data.signedIn
-							? button(
-									t("Accept invitation", "Einladung annehmen"),
-									run(Action.Accept()),
-									undefined,
-									"primary",
-								)
-							: [
-									h.p.children(
-										t(
-											"Sign in to add the shared person to your account.",
-											"Melde dich an, um die geteilte Person zu deinem Konto hinzuzufügen.",
-										),
-									),
-									authButtons(ui),
-								],
 		)
 }

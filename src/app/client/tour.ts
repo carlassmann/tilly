@@ -1,7 +1,7 @@
 import { Effect } from "effect"
 import { Mount } from "effect/ui"
 import { testIds } from "#shared/lib/test-ids"
-import { Action, blank } from "./model"
+import { Action, blank, Message } from "./model"
 import { icon, type UI } from "./view"
 import "./tour.css"
 
@@ -12,6 +12,20 @@ const Carousel = Mount.make("Tour navigation", {}, (node: HTMLElement) =>
 		function move(direction: "previous" | "next") {
 			node.querySelector<HTMLButtonElement>(`.tour-${direction}`)?.click()
 		}
+		node.addEventListener(
+			"click",
+			event => {
+				if (!(event.target instanceof Element)) return
+				const button = event.target.closest(".tour-controls button")
+				const current = node.querySelector('[aria-current="step"]')
+				if (!button || !current) return
+				const back =
+					button.compareDocumentPosition(current) &
+					Node.DOCUMENT_POSITION_FOLLOWING
+				node.style.setProperty("--tour-enter", back ? "-12px" : "12px")
+			},
+			{ signal, capture: true },
+		)
 		window.addEventListener(
 			"keydown",
 			event => {
@@ -35,46 +49,66 @@ const Carousel = Mount.make("Tour navigation", {}, (node: HTMLElement) =>
 				if (
 					!event.isPrimary ||
 					event.button !== 0 ||
-					(event.target instanceof Element && event.target.closest("button"))
+					!(event.target instanceof Element) ||
+					!event.target.closest(".tour-step")
 				)
 					return
 				start = event
-				node.setPointerCapture(event.pointerId)
 			},
 			{ signal },
 		)
+		node.addEventListener(
+			"pointermove",
+			event => {
+				if (start?.pointerId !== event.pointerId) return
+				let dx = event.clientX - start.clientX
+				if (Math.abs(dx) < 3 && !node.hasPointerCapture(event.pointerId)) return
+				if (!node.hasPointerCapture(event.pointerId))
+					node.setPointerCapture(event.pointerId)
+				node.style.setProperty("--tour-drag", `${dx * 0.2}px`)
+			},
+			{ signal },
+		)
+		function reset() {
+			start = undefined
+			node.style.removeProperty("--tour-drag")
+		}
 		node.addEventListener(
 			"pointerup",
 			event => {
 				if (start?.pointerId !== event.pointerId) return
 				let dx = event.clientX - start.clientX
-				let dy = event.clientY - start.clientY
-				start = undefined
-				if (Math.abs(dx) > Math.max(50, Math.abs(dy)))
-					move(dx < 0 ? "next" : "previous")
+				reset()
+				if (Math.abs(dx) > 50) move(dx < 0 ? "next" : "previous")
 			},
 			{ signal },
 		)
-		node.addEventListener(
-			"pointercancel",
-			() => {
-				start = undefined
-			},
-			{ signal },
-		)
+		node.addEventListener("pointercancel", reset, { signal })
 		return Effect.sync(() => controller.abort())
 	}),
 )
 
 export function tour(ui: UI) {
-	let { h, m, data, people, t, go, button, run, edit, add } = ui
+	let { h, m, data, people, t, go, button, run, edit } = ui
+	function glyph(name: keyof typeof tourIcons) {
+		return h.svg
+			.attrs({
+				viewBox: "0 0 16 16",
+				fill: "currentColor",
+				"aria-hidden": "true",
+			})
+			.children(tourIcons[name].map(d => h.path.attr("d", d)))
+	}
+	function link(to: string, style: string) {
+		return h.a
+			.attr("href", `/app/${to}`)
+			.class(style)
+			.on("click", go(to), { preventDefault: true })
+	}
 	let logo = h.img.attrs({ src: "/app/icons/icon-192x192.png", alt: "" })
-	let skip = button(
-		t("Skip", "Überspringen"),
-		go("people"),
-		testIds.tour.skipButton,
-		"tour-outline",
-	)
+	let skip = link("people", "tour-outline")
+		.attr("data-testid", testIds.tour.skipButton)
+		.children(glyph("SkipForwardFill"), t("Skip", "Überspringen"))
 	if (m.route.page === "welcome") {
 		return h.section
 			.class("tour")
@@ -93,102 +127,110 @@ export function tour(ui: UI) {
 						h.div
 							.class("tour-actions")
 							.children(
-								button(
+								link("tour", "primary").children(
+									glyph("LightbulbFill"),
 									t("Take the Tour", "Tour starten"),
-									go("tour"),
-									undefined,
-									"primary",
 								),
 								data.signedIn
 									? null
 									: button(
-											t("Sign In", "Anmelden"),
+											"",
 											run(Action.SignIn()),
 											undefined,
 											"tour-secondary",
-										),
+										).children(glyph("PersonCircle"), t("Sign In", "Anmelden")),
 							),
 					),
 			)
 	}
 
 	let person = m.route.id ? people.find(p => p.id === m.route.id) : people.at(0)
-	let create = button(
-		add.person,
-		edit(blank("person", "", m.today)),
-		undefined,
-		"primary",
-	)
+	let create = (first: boolean) =>
+		button(
+			"",
+			edit(blank("person", "", m.today)),
+			undefined,
+			"primary",
+		).children(
+			first ? icon(h, "people-fill") : glyph("PersonPlusFill"),
+			t("Add Person", "Person hinzufügen"),
+		)
 	let steps = [
 		{
-			glyph: h.span.attr("aria-hidden", "true").children("✦"),
+			glyph: glyph("Stars"),
 			title: "Tilly",
 			body: t(
-				"Tilly is a relationship journal. It helps you remember what matters to the people you care about and when to reach out.",
-				"Tilly ist dein Beziehungsjournal. Es hilft dir, dir zu merken, was deinen Liebsten wichtig ist und wann du dich melden möchtest.",
+				"Tilly is a pragmatic relationship journal. Built to help you remember what's important and reach out.",
+				"Tilly ist ein pragmatisches Beziehungsjournal. Entwickelt, um dir zu helfen, dich an das Wichtige zu erinnern und Kontakt aufzunehmen.",
 			),
 			action: null,
 		},
 		{
 			glyph: icon(h, "people-fill"),
 			title: t(
-				"Each person has their own space",
+				"Each Person has their own space",
 				"Jede Person hat ihren eigenen Bereich",
 			),
 			body: t(
-				"Tilly organizes your journal by person. Start by adding someone important to you.",
-				"Tilly ordnet dein Journal nach Personen. Füge zuerst jemanden hinzu, der dir wichtig ist.",
+				"Tilly organizes your journal by person. Get started by adding someone important.",
+				"Tilly organisiert dein Journal nach Personen. Beginne, indem du jemand Wichtiges hinzufügst.",
 			),
-			action: create,
+			action: create(true),
 		},
 		{
 			glyph: icon(h, "file-earmark-text"),
 			title: t(
-				"Notes for what you want to remember",
-				"Notizen für das, was du dir merken möchtest",
+				"Notes for what to remember",
+				"Notizen für das, woran man sich erinnern möchte",
 			),
 			body: t(
-				"Write down something from your last conversation that you’d like to ask about next time.",
-				"Was möchtest du beim nächsten Mal nachfragen? Halte es nach dem Gespräch in einer Notiz fest.",
+				"Notes are where you journal what you want to remember about someone.",
+				"Notizen sind der Ort, an dem du aufschreibst, woran du dich über jemanden erinnern möchtest.",
 			),
 			action: person
 				? button(
+						"",
+						edit(blank("note", person.id, m.today)),
+						undefined,
+						"primary",
+					).children(
+						icon(h, "file-earmark-text"),
 						t(
 							`Add note to ${person.name}`,
 							`Notiz für ${person.name} hinzufügen`,
 						),
-						edit(blank("note", person.id, m.today)),
-						undefined,
-						"primary",
 					)
-				: create,
+				: create(false),
 		},
 		{
 			glyph: icon(h, "bell-fill"),
 			title: t(
 				"Reminders to reach out",
-				"Erinnerungen, um in Kontakt zu bleiben",
+				"Erinnerungen, um Kontakt aufzunehmen",
 			),
 			body: t(
-				"Pick a day to get back in touch. You can also set a reminder to repeat, like a call every month.",
-				"Wähle einen Tag, an dem du dich melden möchtest. Du kannst die Erinnerung auch wiederholen, etwa für einen monatlichen Anruf.",
+				"Reminders help you stay connected and remember to reach out.",
+				"Erinnerungen helfen dir, in Kontakt zu bleiben und daran zu denken, dich zu melden.",
 			),
 			action: person
 				? button(
+						"",
+						edit(blank("reminder", person.id, m.today)),
+						undefined,
+						"primary",
+					).children(
+						icon(h, "bell-fill"),
 						t(
 							`Add reminder for ${person.name}`,
 							`Erinnerung für ${person.name} hinzufügen`,
 						),
-						edit(blank("reminder", person.id, m.today)),
-						undefined,
-						"primary",
 					)
-				: create,
+				: create(false),
 		},
 		{
 			glyph: icon(h, "gear-fill"),
 			title: t(
-				"Finish setup in Settings",
+				"Finish your Setup in the Settings",
 				"Einrichtung in den Einstellungen abschließen",
 			),
 			body: h.ul.children(
@@ -197,15 +239,17 @@ export function tour(ui: UI) {
 						"Sign up to back up and sync your data",
 						"Melde dich an, um deine Daten zu sichern und zu synchronisieren",
 					),
-					t("Enable push notifications", "Aktiviere Push-Benachrichtigungen"),
+					t("Enable Push Notifications", "Push-Benachrichtigungen aktivieren"),
 					t(
-						"Get AI assistance with Tilly Plus",
-						"Nutze den KI-Assistenten mit Tilly Plus",
+						"Get Tilly Plus to have AI assist you",
+						"Hole dir Tilly Plus, um KI-Unterstützung zu erhalten",
 					),
-				].map(item => h.li.children(icon(h, "check-lg"), item)),
+				].map(item =>
+					h.li.children(icon(h, "check-circle-fill"), h.p.children(item)),
+				),
 			),
 			action: button(
-				t("Let’s go", "Los geht’s"),
+				t("Let's go", "Los geht's"),
 				go("settings"),
 				undefined,
 				"primary",
@@ -221,7 +265,7 @@ export function tour(ui: UI) {
 	function navigate(to: number) {
 		let params = new URLSearchParams({ step: String(to) })
 		if (person) params.set("person", person.id)
-		return go(`tour?${params}`)
+		return Message.Go({ to: `/app/tour?${params}`, replace: true })
 	}
 	return h.section
 		.class("tour")
@@ -230,13 +274,7 @@ export function tour(ui: UI) {
 			h.div
 				.class("tour-top")
 				.children(
-					h.h1.children(
-						h.button
-							.class("tour-brand")
-							.attr("type", "button")
-							.on("click", go(""))
-							.children(logo, "Tilly"),
-					),
+					h.h1.children(link("", "tour-brand").children(logo, "Tilly")),
 					skip,
 				),
 			h.div.attr("aria-live", "polite").children(
@@ -253,11 +291,11 @@ export function tour(ui: UI) {
 			h.div.class("tour-controls").children(
 				current > 1
 					? button(
-							t("Previous", "Zurück"),
+							"",
 							navigate(current - 1),
 							undefined,
 							"tour-previous tour-outline",
-						)
+						).children(glyph("ChevronLeft"), t("Previous", "Zurück"))
 					: null,
 				h.div.class("tour-dots").children(
 					steps.map(({ title }, i) =>
@@ -275,12 +313,39 @@ export function tour(ui: UI) {
 				),
 				current < steps.length
 					? button(
-							t("Next", "Weiter"),
+							"",
 							navigate(current + 1),
 							undefined,
 							"tour-next primary",
-						)
+						).children(t("Next", "Weiter"), glyph("ChevronRight"))
 					: null,
 			),
 		)
+}
+
+/* Bootstrap Icons (MIT), via react-bootstrap-icons. See icons.LICENSE. */
+const tourIcons = {
+	ChevronLeft: [
+		"M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0",
+	],
+	ChevronRight: [
+		"M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708",
+	],
+	Stars: [
+		"M7.657 6.247c.11-.33.576-.33.686 0l.645 1.937a2.89 2.89 0 0 0 1.829 1.828l1.936.645c.33.11.33.576 0 .686l-1.937.645a2.89 2.89 0 0 0-1.828 1.829l-.645 1.936a.361.361 0 0 1-.686 0l-.645-1.937a2.89 2.89 0 0 0-1.828-1.828l-1.937-.645a.361.361 0 0 1 0-.686l1.937-.645a2.89 2.89 0 0 0 1.828-1.828zM3.794 1.148a.217.217 0 0 1 .412 0l.387 1.162c.173.518.579.924 1.097 1.097l1.162.387a.217.217 0 0 1 0 .412l-1.162.387A1.73 1.73 0 0 0 4.593 5.69l-.387 1.162a.217.217 0 0 1-.412 0L3.407 5.69A1.73 1.73 0 0 0 2.31 4.593l-1.162-.387a.217.217 0 0 1 0-.412l1.162-.387A1.73 1.73 0 0 0 3.407 2.31zM10.863.099a.145.145 0 0 1 .274 0l.258.774c.115.346.386.617.732.732l.774.258a.145.145 0 0 1 0 .274l-.774.258a1.16 1.16 0 0 0-.732.732l-.258.774a.145.145 0 0 1-.274 0l-.258-.774a1.16 1.16 0 0 0-.732-.732L9.1 2.137a.145.145 0 0 1 0-.274l.774-.258c.346-.115.617-.386.732-.732z",
+	],
+	LightbulbFill: [
+		"M2 6a6 6 0 1 1 10.174 4.31c-.203.196-.359.4-.453.619l-.762 1.769A.5.5 0 0 1 10.5 13h-5a.5.5 0 0 1-.46-.302l-.761-1.77a2 2 0 0 0-.453-.618A5.98 5.98 0 0 1 2 6m3 8.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1l-.224.447a1 1 0 0 1-.894.553H6.618a1 1 0 0 1-.894-.553L5.5 15a.5.5 0 0 1-.5-.5",
+	],
+	PersonCircle: [
+		"M11 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+		"M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8m8-7a7 7 0 0 0-5.468 11.37C3.242 11.226 4.805 10 8 10s4.757 1.225 5.468 2.37A7 7 0 0 0 8 1",
+	],
+	SkipForwardFill: [
+		"M15.5 3.5a.5.5 0 0 1 .5.5v8a.5.5 0 0 1-1 0V8.753l-6.267 3.636c-.54.313-1.233-.066-1.233-.697v-2.94l-6.267 3.636C.693 12.703 0 12.324 0 11.693V4.308c0-.63.693-1.01 1.233-.696L7.5 7.248v-2.94c0-.63.693-1.01 1.233-.696L15 7.248V4a.5.5 0 0 1 .5-.5",
+	],
+	PersonPlusFill: [
+		"M1 14s-1 0-1-1 1-4 6-4 6 3 6 4-1 1-1 1zm5-6a3 3 0 1 0 0-6 3 3 0 0 0 0 6",
+		"M13.5 5a.5.5 0 0 1 .5.5V7h1.5a.5.5 0 0 1 0 1H14v1.5a.5.5 0 0 1-1 0V8h-1.5a.5.5 0 0 1 0-1H13V5.5a.5.5 0 0 1 .5-.5",
+	],
 }

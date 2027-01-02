@@ -6,12 +6,45 @@ export function play(phone: HTMLIFrameElement) {
 		document.querySelectorAll<HTMLElement>("[data-demo-scene]"),
 	)
 	const locale = document.documentElement.lang === "de" ? "de" : "en"
-	if (!scenes.length) return
+	const stage = phone.parentElement
+	const toggle = stage?.querySelector<HTMLButtonElement>("[data-try]")
+	const end = scenes.at(-1)?.nextElementSibling
+	if (!scenes.length || !stage || !toggle || !end) return
+	stage.classList.add("demo-stage")
+	for (const [i, scene] of scenes.entries()) {
+		const number = scene.querySelector("small")
+		if (i && number) number.textContent = String(i).padStart(2, "0")
+	}
+	end.setAttribute("data-demo-end", "")
+	const slot = document.createElement("div")
+	slot.className = "demo-slot"
+	slot.setAttribute("aria-hidden", "true")
+	const device = document.createElement("div")
+	device.className = "demo-device"
+	device.textContent = "9:41"
+	const signal = document.createElement("span")
+	signal.className = "demo-signal"
+	device.append(signal)
+	slot.append(device)
+	const hint = document.createElement("div")
+	hint.className = "demo-hint"
+	hint.textContent =
+		locale === "de"
+			? "Das ist die echte App. Klick dich durch."
+			: "This is the real app. Click around."
+	const caption = document.createElement("div")
+	caption.className = "demo-caption"
+	caption.setAttribute("aria-hidden", "true")
+	toggle.firstElementChild!.textContent =
+		locale === "de" ? "Zum Ausprobieren tippen" : "Tap to try it"
+	stage.append(hint, caption)
 	const preview = document.createElement("div")
 	preview.className = "demo-preview"
 	preview.setAttribute("role", "status")
-	preview.textContent =
+	const badge = document.createElement("span")
+	badge.textContent =
 		locale === "de" ? "Demo wird geladen…" : "Loading the demo…"
+	preview.append(badge)
 	preview.style.setProperty(
 		"--light",
 		`url(/images/demo/first-frame-${locale}-light.webp)`,
@@ -20,26 +53,65 @@ export function play(phone: HTMLIFrameElement) {
 		"--dark",
 		`url(/images/demo/first-frame-${locale}-dark.webp)`,
 	)
-	phone.before(preview)
-	const size = new ResizeObserver(() => {
-		preview.style.width = `${phone.offsetWidth}px`
-		preview.style.height = `${phone.offsetHeight}px`
-	})
-	size.observe(phone)
+	phone.before(slot, preview)
+	// Keep the app at its mobile viewport size, even on a short stage.
+	const fit = () => {
+		stage.style.setProperty("--intro-height", `${scenes[0].offsetHeight}px`)
+		stage.style.setProperty(
+			"--scale",
+			String(Math.min(slot.clientWidth / 414, slot.clientHeight / 868)),
+		)
+	}
+	fit()
+	const observer = new ResizeObserver(fit)
+	observer.observe(slot)
+	observer.observe(scenes[0])
 	const reduced = matchMedia("(prefers-reduced-motion: reduce)")
 	let scheduled = false
 	let active = -1
-	function display(resume = false) {
+	let atEnd = false
+	const display = () => {
 		scheduled = false
 		const middle = innerHeight / 2
 		const sceneIndex = Math.max(
 			0,
 			scenes.findLastIndex(el => el.getBoundingClientRect().top <= middle),
 		)
-		if (active !== sceneIndex) {
+		const finished = end.getBoundingClientRect().top <= middle
+		if (active !== sceneIndex || atEnd !== finished) {
+			if (active !== sceneIndex) phone.classList.remove("interactive")
 			active = sceneIndex
+			atEnd = finished
+			stage.toggleAttribute("data-end", atEnd)
 			scenes.forEach((s, i) => s.toggleAttribute("data-active", i === active))
-			phone.classList.remove("interactive")
+			const scene = finished ? end : scenes[active]
+			caption.replaceChildren()
+			if (active) {
+				const heading = document.createElement("strong")
+				heading.textContent = scene.querySelector("h2")?.textContent ?? ""
+				const body = document.createElement("span")
+				body.textContent = scene.querySelector("p")?.textContent ?? ""
+				if (finished) {
+					body.textContent =
+						locale === "de"
+							? "Tipp aufs Handy, um die echte App auszuprobieren, oder starte mit deinen eigenen Freunden."
+							: "Tap the phone to try the real app, or start with your own friends."
+					caption.removeAttribute("aria-hidden")
+					caption.append(
+						heading,
+						" ",
+						body,
+						...Array.from(scene.querySelectorAll("a,button"), el =>
+							el.cloneNode(true),
+						),
+					)
+				} else {
+					caption.setAttribute("aria-hidden", "true")
+					heading.dataset.number = String(active).padStart(2, "0")
+					caption.append(heading, body)
+				}
+				if (!reduced.matches) caption.animate({ opacity: [0, 1] }, 500)
+			}
 		}
 		const bounds = scenes[sceneIndex].getBoundingClientRect()
 		const length =
@@ -49,7 +121,7 @@ export function play(phone: HTMLIFrameElement) {
 			? 1
 			: Math.max(0, Math.min(1, (middle - bounds.top) / Math.max(1, length)))
 		phone.contentWindow?.postMessage(
-			stageMessage({ locale, sceneIndex, progress, resume }),
+			stageMessage({ locale, sceneIndex, progress }),
 			location.origin,
 		)
 	}
@@ -62,35 +134,23 @@ export function play(phone: HTMLIFrameElement) {
 		const msg = parsePhoneMessage(e.data)
 		if (msg?.type === "ready") {
 			display()
-			size.disconnect()
+			stage.setAttribute("data-ready", "")
 			if (reduced.matches) preview.remove()
 			else if (preview.isConnected && !preview.getAnimations().length) {
 				const fade = preview.animate({ opacity: [1, 0] }, 400)
 				fade.onfinish = () => preview.remove()
 			}
 		}
+		if (msg?.type === "visitor") stage.setAttribute("data-tried", "")
 		if (msg?.type === "scroll") window.scrollBy(0, msg.deltaY)
 	})
 	window.addEventListener("scroll", schedule, { passive: true })
 	window.addEventListener("resize", schedule)
 	reduced.addEventListener("change", schedule)
-	const toggle = document.querySelector<HTMLButtonElement>("[data-try]")
-	toggle?.addEventListener("click", () => {
-		if (!phone.classList.toggle("interactive")) display(true)
-	})
-	// A tap anywhere on the inactive phone starts touch interaction. Swipes
-	// still scroll the page because the iframe ignores pointer events.
-	phone.parentElement?.addEventListener("click", event => {
-		if (event.target !== phone.parentElement || !(event instanceof MouseEvent))
-			return
-		const box = phone.getBoundingClientRect()
-		if (
-			event.clientX >= box.left &&
-			event.clientX <= box.right &&
-			event.clientY >= box.top &&
-			event.clientY <= box.bottom
-		)
-			phone.classList.add("interactive")
+	toggle.addEventListener("click", () => {
+		// Returning gives swipes back to the page. Keep the visitor's
+		// edits visible until the next scene takes over.
+		phone.classList.toggle("interactive")
 	})
 	display()
 }

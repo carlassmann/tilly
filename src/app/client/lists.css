@@ -1,89 +1,241 @@
 .tilly {
-	& .search summary.filter-active {
-		border-radius: 50%;
-		color: var(--primary-foreground);
-		background: var(--primary);
+	& .toolbar.journal-toolbar {
+		margin-bottom: 12px;
 	}
-
-	& .toolbar .menu {
-		max-height: 60dvh;
-		overflow-y: auto;
+	& .toolbar .new,
+	& section > .first .primary {
+		height: 36px;
+		padding-inline: 13px;
+	}
+	& .toolbar .search {
+		gap: 0;
+		padding-right: 8px;
+	}
+	& .toolbar .search:focus-within:not(:has(input:focus)) {
+		outline: none;
+	}
+	& .toolbar .search input {
+		flex: 1;
+		min-width: 0;
+		height: 36px;
+		padding-inline: 6px;
+	}
+	& .toolbar .search:has(input:focus-visible) {
+		border-color: var(--ring);
+		outline: 3px solid color-mix(in oklab, var(--ring) 50%, transparent);
+	}
+	& .search input::-webkit-search-cancel-button {
+		display: none;
+	}
+	& .toolbar .search summary,
+	& .toolbar .clear-search {
+		display: grid;
+		place-items: center;
+		width: 24px;
+		height: 24px;
+		padding: 4px;
 		color: var(--foreground);
+		border-radius: 50%;
 	}
-
-	& .switcher .menu button {
+	& .toolbar .clear-search {
+		margin-right: 8px;
+	}
+	& .toolbar .search summary:is(:hover, .filter-active) {
+		background: var(--muted);
+	}
+	& .toolbar .menu {
+		top: calc(100% + 4px);
+		width: min(192px, 65vw);
+		max-height: min(72dvh, calc(100dvh - 180px));
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding: 4px;
+		border: 0;
+		color: var(--foreground);
+		box-shadow:
+			0 0 0 1px color-mix(in oklab, var(--foreground) 5%, transparent),
+			0 25px 50px -12px #0004;
+		z-index: 10;
+	}
+	& .toolbar .menu.above {
+		top: auto;
+		bottom: calc(100% + 4px);
+	}
+	& .toolbar .switcher .menu {
+		right: auto;
+		left: 0;
+	}
+	& .toolbar .menu button {
 		display: flex;
-		align-items: center;
-		gap: 8px;
 		width: 100%;
+		align-items: center;
+		gap: 10px;
+		padding: 8px 12px;
+		min-height: 44px;
+		border-radius: 12px;
+		font: 400 14px/20px Geist;
+		text-align: left;
+		overflow-wrap: anywhere;
 	}
-
+	& .toolbar .menu button:is(:hover, :focus-visible) {
+		background: var(--accent, var(--muted));
+	}
+	& .toolbar .menu [role="menuitemradio"] {
+		padding-right: 8px;
+	}
+	& .menu [role="menuitemradio"] svg {
+		margin-left: auto;
+		width: 13px;
+		height: 13px;
+	}
+	& .list-filters > div + div::before,
+	& .menu-divider {
+		content: "";
+		display: block;
+		height: 1px;
+		margin: 4px -4px;
+		background: color-mix(in oklab, var(--border) 50%, transparent);
+	}
+	& .menu-label {
+		padding: 10px 12px;
+		font: 400 12px/16px Geist;
+		color: var(--muted-foreground);
+	}
 	& .switcher .has-due {
 		position: relative;
 	}
-
 	& .switcher .has-due::after {
 		content: "";
 		position: absolute;
-		top: 7px;
-		left: 23px;
+		top: calc(50% - 8px);
+		left: 21px;
 		width: 8px;
 		height: 8px;
 		background: var(--primary);
 		border-radius: 50%;
-		box-shadow: 0 0 0 1px var(--background);
 	}
-
-	& .list-filters fieldset {
-		margin-bottom: 12px;
+	& section > .first.journal,
+	& section > .first.list-empty.tall {
+		padding-top: 96px;
 	}
-
-	& .list-filters legend,
-	& .list-options label {
-		font-size: 13px;
-		font-weight: 550;
+	& section > .first {
+		padding-inline: 48px;
+		text-wrap: balance;
+	}
+	& section > .first p {
+		margin-bottom: 16px;
+	}
+	& section > .first h2 {
+		max-width: 384px;
+	}
+	& .person + section .first.journal {
+		padding-top: 96px;
+	}
+	& section > .first.list-empty {
+		padding-top: 72px;
+		overflow-wrap: anywhere;
+	}
+	& .first.list-empty.deleted > div {
+		background: color-mix(in oklab, var(--destructive) 10%, transparent);
+		color: var(--destructive);
+	}
+	& .list-editor p {
+		font: 400 14px/20px Geist;
 		color: var(--muted-foreground);
-		margin-bottom: 4px;
+		margin-top: 8px;
 	}
-
-	& .list-options select {
-		color: var(--foreground);
-		padding: 8px;
-		margin-bottom: 4px;
+	& .sheet .list-editor .list-name {
+		position: relative;
+		display: block;
 	}
-
-	& .list-filters [aria-pressed="true"],
-	& .switcher [aria-current] {
-		background: var(--muted);
-		color: color-mix(in oklch, var(--primary), var(--foreground) 25%);
+	& .sheet .list-editor .list-name input {
+		padding-left: 40px;
 	}
-
+	& .list-name::after {
+		position: absolute;
+		content: "#";
+		left: 13px;
+		bottom: 10px;
+		font: 400 16px/16px Geist;
+		color: var(--muted-foreground);
+	}
 	& .list-members {
-		max-height: min(16rem, 35dvh);
+		height: 256px;
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		margin-block: 8px;
+		margin-top: 8px;
 	}
-
-	& .list-editor .list-members .list-member {
-		margin: 0;
+	& .list-editor .list-member {
+		width: 100%;
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		padding: 10px 0;
-		cursor: pointer;
+		gap: 12px;
+		padding: 12px;
+		margin-bottom: 4px;
+		text-align: left;
+		font-weight: 400;
+		border-radius: 10px;
 		overflow-wrap: anywhere;
 	}
-
-	& .list-member input[type="checkbox"] {
+	& .list-member[aria-pressed="true"] {
+		background: var(--muted);
+	}
+	& .list-member > span:first-child {
+		width: 20px;
+		display: grid;
+		place-items: center;
+	}
+	& .list-member .initial {
+		width: 32px;
+		height: 32px;
+		font-size: 12px;
+	}
+	& .list-members p {
+		text-align: center;
+		padding: 32px 0;
+	}
+	& .list-actions {
+		display: flex;
+		align-items: center;
+		margin-top: 24px;
+	}
+	& .sheet .list-actions button {
 		margin: 0;
-		width: 18px;
-		height: 18px;
-		flex-shrink: 0;
+		height: 36px;
+		padding: 8px 16px;
 	}
-
-	& .list-empty h2 {
-		overflow-wrap: anywhere;
-		margin-bottom: 8px;
+	& .sheet .list-actions .primary {
+		margin-left: auto;
+	}
+	& .list-actions .danger {
+		background: var(--destructive);
+		color: white;
+	}
+	@media (pointer: coarse) {
+		& .toolbar .search,
+		& .toolbar .search input,
+		& .toolbar .new,
+		& .toolbar .switcher summary,
+		& section > .first .primary,
+		& .sheet .list-actions button {
+			height: 44px;
+		}
+		& .toolbar .search summary,
+		& .toolbar .clear-search {
+			width: 44px;
+			height: 44px;
+		}
+		& .toolbar .search {
+			padding-right: 0;
+		}
+		& .toolbar .clear-search {
+			margin-right: 0;
+		}
+		& .sheet .list-editor input:not([type="checkbox"]) {
+			height: 44px;
+		}
+		& .list-name::after {
+			bottom: 14px;
+		}
 	}
 }

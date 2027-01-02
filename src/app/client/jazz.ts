@@ -8,6 +8,7 @@ import { createReminder } from "#shared/tools/reminder-create"
 import { updateReminder } from "#shared/tools/reminder-update"
 import { blank, type Action, type Entry, type Snapshot } from "./model"
 import { lines } from "./chat"
+import { undoTarget } from "./tool-undo"
 import {
 	addTagToNewlySelectedPeople,
 	normalizeHashtag,
@@ -204,15 +205,22 @@ export class StorageUnconfirmed extends Error {}
 
 export async function write(
 	me: Account,
-	a: Extract<Action, { _tag: "Save" | "Delete" | "Complete" | "Pin" }>,
+	a: Extract<
+		Action,
+		{ _tag: "Save" | "Delete" | "Complete" | "Pin" | "UndoTool" }
+	>,
 	rescheduled?: (previous: string, next: string) => void,
 ) {
+	return locallyStored(me, () => applyWrite(me, a, rescheduled))
+}
+
+export async function locallyStored<A>(me: Account, save: () => Promise<A>) {
 	// A reload after navigation must see the write, even without a sync peer.
 	let sync = me.$jazz.raw.core.node.syncManager
 	let writes = sync.trackDirtyCoValues()
 	let created
 	try {
-		created = await applyWrite(me, a, rescheduled)
+		created = await save()
 	} catch (error) {
 		writes.done()
 		throw error
@@ -239,10 +247,66 @@ export async function write(
 
 async function applyWrite(
 	me: Account,
-	a: Extract<Action, { _tag: "Save" | "Delete" | "Complete" | "Pin" }>,
+	a: Extract<
+		Action,
+		{ _tag: "Save" | "Delete" | "Complete" | "Pin" | "UndoTool" }
+	>,
 	rescheduled?: (previous: string, next: string) => void,
-) {
+): Promise<string | undefined> {
 	switch (a._tag) {
+		case "UndoTool": {
+			const { change } = a
+			const entry = undoTarget(snapshot(me, true).entries, change)
+			if (!entry)
+				throw new Error(
+					me.root.language === "de"
+						? "Der Eintrag wurde inzwischen geändert."
+						: "This record has changed.",
+				)
+			const { id, personId, kind } = entry
+			if (change.operation !== "update")
+				return applyWrite(me, {
+					_tag: "Delete",
+					kind,
+					id,
+					personId,
+					deleted: change.operation === "create",
+				})
+			if (!change.previous) throw new Error("Missing previous record")
+			switch (change.kind) {
+				case "person": {
+					const { name, summary } = change.previous
+					await updatePerson(me, { personId, name, summary: summary ?? "" })
+					return
+				}
+				case "note": {
+					const { content, pinned, title, createdAt } = change.previous
+					await updateNote(me, {
+						personId,
+						noteId: id,
+						content,
+						pinned,
+						title: title ?? "",
+						createdAt,
+					})
+					return
+				}
+				case "reminder": {
+					const { text, dueAtDate, repeat, done } = change.previous
+					await updateReminder(me, {
+						personId,
+						reminderId: id,
+						text,
+						dueAtDate,
+						repeat,
+						done,
+					})
+					return
+				}
+				default:
+					return change satisfies never
+			}
+		}
 		case "Complete": {
 			const { current, previous } = await updateReminder(me, {
 				personId: a.personId,
