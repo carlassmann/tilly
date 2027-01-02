@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test"
 
-let appUrl = "https://tilly.localhost"
+let appUrl = process.env.PLAYWRIGHT_BASE_URL ?? "https://tilly.localhost"
 
 export default defineConfig({
 	testDir: "./e2e",

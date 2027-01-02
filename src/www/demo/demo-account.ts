@@ -1,17 +1,10 @@
 import { Group, co } from "jazz-tools"
 import { createJazzTestAccount } from "jazz-tools/testing"
 import { createImage } from "jazz-tools/media"
-import { addDays, format, subDays } from "date-fns"
+
 import { Note, Person, Reminder, UserAccount } from "#shared/schema/user"
 import { createNote } from "#shared/tools/note-create"
 import { createReminder } from "#shared/tools/reminder-create"
-import { preloadPeopleWithPeople } from "#app/features/people/lib/data"
-import { preloadRemindersWithPeople } from "#app/features/reminders/lib/data"
-import { preloadNotesWithPeople } from "#app/features/notes/lib/data"
-import { preloadAssistant } from "#app/features/assistant/lib/data"
-import type { InferToolOutput } from "ai"
-import type { createAddNoteTool } from "#shared/tools/note-create"
-import type { createAddReminderTool } from "#shared/tools/reminder-create"
 import type {
 	DemoFrame,
 	DemoFriendId,
@@ -24,22 +17,14 @@ import { demoStory } from "./demo-script"
 export { createDemoWorld, showFrame }
 export type { DemoWorld }
 
-type NoteOutput = InferToolOutput<ReturnType<typeof createAddNoteTool>>
-type ReminderOutput = InferToolOutput<ReturnType<typeof createAddReminderTool>>
+type NoteOutput = Awaited<ReturnType<typeof createNote>>
+type ReminderOutput = Awaited<ReturnType<typeof createReminder>>
 
 interface DemoWorld {
 	account: co.loaded<typeof UserAccount>
-	// The screens start from what their routes would preload.
-	peopleScreen: Awaited<ReturnType<typeof preloadPeopleWithPeople>>
-	remindersScreen: Awaited<ReturnType<typeof preloadRemindersWithPeople>>
-	notesScreen: Awaited<ReturnType<typeof preloadNotesWithPeople>>
-	assistantScreen: Awaited<ReturnType<typeof preloadAssistant>>
 	personIds: Record<DemoFriendId, string>
 	notes: Record<DemoNoteId, co.loaded<typeof Note>>
 	reminders: Record<DemoReminderId, co.loaded<typeof Reminder>>
-	// What the agent's tools returned, for the chat's tool cards.
-	noteOutputs: Record<DemoNoteId, NoteOutput>
-	reminderOutputs: Record<DemoReminderId, ReminderOutput>
 	scripted: ReturnType<typeof scriptedValues>
 }
 
@@ -63,7 +48,7 @@ async function createDemoWorld(locale: DemoLocale): Promise<DemoWorld> {
 	for (let friendId of friendIds) {
 		let friend = story.friends[friendId]
 		let group = Group.create()
-		let updatedAt = subDays(new Date(), friend.updatedDaysAgo)
+		let updatedAt = daysAgo(friend.updatedDaysAgo)
 		let person = Person.create(
 			{
 				version: 1,
@@ -76,8 +61,8 @@ async function createDemoWorld(locale: DemoLocale): Promise<DemoWorld> {
 								version: 1,
 								content: note.text,
 								pinned: note.pinned,
-								createdAt: subDays(new Date(), note.daysAgo),
-								updatedAt: subDays(new Date(), note.daysAgo),
+								createdAt: daysAgo(note.daysAgo),
+								updatedAt: daysAgo(note.daysAgo),
 							},
 							group,
 						),
@@ -100,7 +85,7 @@ async function createDemoWorld(locale: DemoLocale): Promise<DemoWorld> {
 					),
 					group,
 				),
-				createdAt: subDays(new Date(), 90),
+				createdAt: daysAgo(90),
 				updatedAt,
 			},
 			group,
@@ -142,7 +127,7 @@ async function createDemoWorld(locale: DemoLocale): Promise<DemoWorld> {
 		if (!person.$isLoaded) continue
 		person.$jazz.set(
 			"updatedAt",
-			subDays(new Date(), story.friends[friendId].updatedDaysAgo),
+			daysAgo(story.friends[friendId].updatedDaysAgo),
 		)
 	}
 
@@ -165,15 +150,9 @@ async function createDemoWorld(locale: DemoLocale): Promise<DemoWorld> {
 
 	return {
 		account: loaded,
-		peopleScreen: await preloadPeopleWithPeople(account.$jazz.id),
-		remindersScreen: await preloadRemindersWithPeople(account.$jazz.id),
-		notesScreen: await preloadNotesWithPeople(account.$jazz.id),
-		assistantScreen: await preloadAssistant(account.$jazz.id),
 		personIds,
 		notes,
 		reminders,
-		noteOutputs,
-		reminderOutputs,
 		scripted: scriptedValues(),
 	}
 }
@@ -236,5 +215,11 @@ function currentOf<T extends { current: unknown }>(
 }
 
 function dateString(daysFromToday: number): string {
-	return format(addDays(new Date(), daysFromToday), "yyyy-MM-dd")
+	return daysAgo(-daysFromToday).toLocaleDateString("sv-SE")
+}
+
+function daysAgo(days: number) {
+	const date = new Date()
+	date.setDate(date.getDate() - days)
+	return date
 }

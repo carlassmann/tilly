@@ -1,8 +1,9 @@
 ---
-layout: ../../www/layouts/LegalPageLayout.astro
-title: "Impressum"
-description: "Rechtliche Informationen und Kontaktdaten für Tilly."
-locale: "de"
+{
+  "title": "Impressum",
+  "description": "Rechtliche Informationen und Kontaktdaten für Tilly.",
+  "locale": "de"
+}
 ---
 
 # Impressum

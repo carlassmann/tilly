@@ -1,4 +1,5 @@
-import { beforeEach, describe, test, expect } from "vitest"
+import { Effect, Result } from "effect"
+import { beforeEach, describe, test, expect } from "bun:test"
 import {
 	createJazzTestAccount,
 	runWithoutActiveAccount,
@@ -53,10 +54,14 @@ describe("registerNotificationSettingsWithServer", () => {
 
 		setActiveAccount(serverAccount)
 
-		let result = await registerNotificationSettingsWithServer(
-			serverAccount,
-			notificationSettings.$jazz.id,
-			"test-user-123",
+		let result = await Effect.runPromise(
+			Effect.result(
+				registerNotificationSettingsWithServer(
+					serverAccount,
+					notificationSettings.$jazz.id,
+					"test-user-123",
+				),
+			),
 		)
 
 		let settingsId = notificationSettings.$jazz.id
@@ -66,7 +71,7 @@ describe("registerNotificationSettingsWithServer", () => {
 				.join(" -> ")
 				.replaceAll(settingsId, "<settingsId>"),
 		)
-		expect({ ok: result.isOk(), refLines }).toMatchInlineSnapshot(`
+		expect({ ok: Result.isSuccess(result), refLines }).toMatchInlineSnapshot(`
 			{
 			  "ok": true,
 			  "refLines": [
@@ -97,26 +102,34 @@ describe("registerNotificationSettingsWithServer", () => {
 
 		setActiveAccount(serverAccount)
 
-		let firstResult = await registerNotificationSettingsWithServer(
-			serverAccount,
-			notificationSettings.$jazz.id,
-			"test-user-123",
+		let firstResult = await Effect.runPromise(
+			Effect.result(
+				registerNotificationSettingsWithServer(
+					serverAccount,
+					notificationSettings.$jazz.id,
+					"test-user-123",
+				),
+			),
 		)
 		let refs = await loadRefs(serverAccount)
 		let firstSyncTime = refs?.[notificationSettings.$jazz.id]?.lastSyncedAt
 
 		await new Promise(r => setTimeout(r, 10))
 
-		await registerNotificationSettingsWithServer(
-			serverAccount,
-			notificationSettings.$jazz.id,
-			"test-user-123",
+		await Effect.runPromise(
+			Effect.result(
+				registerNotificationSettingsWithServer(
+					serverAccount,
+					notificationSettings.$jazz.id,
+					"test-user-123",
+				),
+			),
 		)
 
 		refs = await loadRefs(serverAccount)
 		let secondSyncTime = refs?.[notificationSettings.$jazz.id]?.lastSyncedAt
 		expect({
-			firstOk: firstResult.isOk(),
+			firstOk: Result.isSuccess(firstResult),
 			refCount: Object.keys(refs ?? {}).length,
 		}).toMatchInlineSnapshot(`
 			{
@@ -142,15 +155,19 @@ describe("registerNotificationSettingsWithServer", () => {
 
 		setActiveAccount(serverAccount)
 
-		let result = await registerNotificationSettingsWithServer(
-			serverAccount,
-			notificationSettings.$jazz.id,
-			"test-user-123",
+		let result = await Effect.runPromise(
+			Effect.result(
+				registerNotificationSettingsWithServer(
+					serverAccount,
+					notificationSettings.$jazz.id,
+					"test-user-123",
+				),
+			),
 		)
 
-		let summary = result.match({
-			ok: () => "ok",
-			err: e => `${e._tag}: ${e.message}`,
+		let summary = Result.match(result, {
+			onSuccess: () => "ok",
+			onFailure: e => `${e._tag}: ${e.message}`,
 		})
 		expect(summary).toMatchInlineSnapshot(
 			`"NotFound: Failed to load notification settings - ensure server has access"`,
@@ -179,19 +196,18 @@ describe("registerNotificationSettingsWithServer", () => {
 		setActiveAccount(serverAccount)
 
 		let result = await runWithoutActiveAccount(() =>
-			registerNotificationSettingsWithServer(
-				serverAccount,
-				notificationSettings.$jazz.id,
-				"test-user-123",
+			Effect.runPromise(
+				Effect.result(
+					registerNotificationSettingsWithServer(
+						serverAccount,
+						notificationSettings.$jazz.id,
+						"test-user-123",
+					),
+				),
 			),
 		)
 
-		expect(result).toMatchInlineSnapshot(`
-			e {
-			  "status": "ok",
-			  "value": undefined,
-			}
-		`)
+		expect(result._tag).toMatchInlineSnapshot(`"Success"`)
 	})
 })
 

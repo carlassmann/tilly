@@ -1,0 +1,384 @@
+::highlight(journal-match) {
+	background-color: color-mix(in srgb, gold 50%, transparent);
+}
+.tilly [data-note-id] .journal-row:not(.with-avatar) .entry {
+	padding-block: 8px;
+}
+.tilly .journal-row {
+	& .entry {
+		cursor: pointer;
+	}
+	& .journal-body {
+		flex: 1;
+		min-width: 0;
+		line-height: 1.5;
+	}
+	& .journal-meta {
+		display: flex;
+		align-items: center;
+		gap: 4px 12px;
+		margin-bottom: 4px;
+		line-height: 20px;
+	}
+	& .journal-meta button {
+		font-weight: 400;
+		flex-shrink: 0;
+		line-height: 20px;
+	}
+	& .journal-meta:has(.completed, .danger) {
+		flex-wrap: wrap;
+		& button {
+			font-weight: 500;
+		}
+	}
+	& .journal-meta button > span {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		flex-wrap: wrap;
+	}
+	& .journal-meta svg {
+		width: 12px;
+		height: 12px;
+	}
+	& .entry .journal-name {
+		color: var(--muted-foreground);
+		font-weight: 400;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		min-width: 0;
+		flex-shrink: 1;
+	}
+	& .journal-meta .note-time {
+		order: 1;
+		margin-left: auto;
+		color: var(--muted-foreground);
+		font-size: 12px;
+		line-height: 16px;
+	}
+	& .journal-pin {
+		color: var(--primary);
+	}
+	& .journal-due {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--primary);
+	}
+	& .markdown {
+		touch-action: pan-y pinch-zoom;
+		overflow-x: clip;
+		color-scheme: light dark;
+		line-height: 28px;
+		color: light-dark(#404040, #d4d4d4);
+		& :is(h1, h2, h3, h4, h5, h6, strong) {
+			font-weight: 600;
+			color: light-dark(#171717, white);
+		}
+		& :is(h1, h2, h3, h4, h5, h6) {
+			margin: 12px 0 8px;
+			letter-spacing: -0.025em;
+			font-size: 14px;
+			line-height: 20px;
+		}
+		& h1 {
+			font-size: 20px;
+			font-weight: 700;
+			line-height: 28px;
+		}
+		& h2 {
+			font-size: 18px;
+			line-height: 28px;
+		}
+		& h3 {
+			font-size: 16px;
+			line-height: 24px;
+		}
+		& p {
+			line-height: 24px;
+			margin: 8px 0 4px;
+		}
+		& :is(ul, ol) {
+			margin: 4px 0;
+			padding-left: 26px;
+		}
+		& li {
+			padding-left: 6px;
+			margin-block: 2px;
+		}
+		& li > p:only-child {
+			margin: 0;
+			line-height: inherit;
+		}
+		& li::marker {
+			color: light-dark(#d4d4d4, #525252);
+		}
+		& code {
+			font-size: 12px;
+			font-weight: 600;
+			padding: 2px 3px;
+			background: var(--muted);
+			border-radius: 4px;
+		}
+		& blockquote {
+			margin: 8px 0;
+			padding-left: 8px;
+			font-size: 14px;
+			font-style: italic;
+			border-left: 2px solid var(--border);
+		}
+		& > :first-child {
+			margin-top: 0;
+		}
+		& > :last-child {
+			margin-bottom: 0;
+		}
+	}
+	& .entry .markdown a {
+		color: var(--primary);
+		text-decoration: underline;
+		text-underline-offset: 4px;
+	}
+	& .journal-panel {
+		display: grid;
+		grid-template-rows: 1fr;
+		transition: grid-template-rows 300ms cubic-bezier(0, 0, 0.2, 1);
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
+		}
+		& > div {
+			overflow: hidden;
+			min-width: 0;
+		}
+	}
+	& .journal-panel[inert] {
+		grid-template-rows: 0fr;
+		visibility: hidden;
+		transition-property: grid-template-rows, visibility;
+	}
+	& .journal-preview {
+		overflow: hidden;
+		max-height: var(--note-height, none);
+		@media (prefers-reduced-motion: no-preference) {
+			transition: max-height 300ms cubic-bezier(0, 0, 0.2, 1);
+		}
+	}
+	& .journal-body:has([aria-expanded="false"]) .journal-preview {
+		max-height: 96px;
+		mask-image: linear-gradient(black 60%, transparent);
+	}
+	&.with-avatar :is(.actions, .journal-images) {
+		margin-left: 76px;
+	}
+	& .actions {
+		animation: none;
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 12px;
+	}
+	& .actions > div {
+		display: flex;
+		& button:not(:last-child) {
+			border-top-right-radius: 0;
+			border-bottom-right-radius: 0;
+		}
+		& button + button {
+			border-top-left-radius: 0;
+			border-bottom-left-radius: 0;
+			border-left: none;
+		}
+	}
+	& .actions button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0 12px;
+		gap: 6px;
+		font-size: 14px;
+		height: 36px;
+		background: color-mix(in srgb, var(--input) 30%, transparent);
+		@media (pointer: coarse) {
+			height: 44px;
+			min-width: 44px;
+		}
+		@media (max-width: 639px) {
+			& span {
+				display: none;
+			}
+		}
+		&:hover {
+			background: color-mix(in srgb, var(--input) 50%, transparent);
+		}
+	}
+	& .actions .danger {
+		margin-left: auto;
+	}
+	& .journal-images {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-auto-flow: column;
+		gap: 4px;
+		padding: 0 0 16px;
+		border-radius: 0;
+		background: none;
+		width: 100%;
+	}
+	&.with-avatar .journal-images {
+		width: calc(100% - 76px);
+	}
+	& .journal-images > button {
+		position: relative;
+		padding: 0;
+		width: 100%;
+		aspect-ratio: 4/3;
+		@media (min-width: 768px) {
+			aspect-ratio: 16/9;
+		}
+		min-width: 0;
+		overflow: hidden;
+		border-radius: 8px;
+		background: var(--muted);
+	}
+	& .journal-images .photo {
+		margin: 0;
+		border-radius: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	& .journal-images b {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		color: white;
+		background: rgb(0 0 0 / 50%);
+		font-size: 24px;
+	}
+	& .journal-images:has(> :nth-child(3)) {
+		grid-template-rows: repeat(2, auto);
+	}
+	& .journal-images > :first-child:nth-last-child(3) {
+		grid-row: span 2;
+		aspect-ratio: auto;
+	}
+	& .journal-images:has(> :only-child) {
+		grid-template-columns: minmax(0, 1fr);
+		grid-auto-flow: row;
+	}
+}
+body:has(.journal-viewer[open]) {
+	overflow: hidden;
+}
+.tilly .journal-viewer {
+	margin: 24px auto auto;
+	width: 90dvw;
+	height: 90dvh;
+	padding: 24px;
+	border-radius: 32px;
+	@media (max-width: 767px) {
+		margin: auto auto 0;
+		width: 100dvw;
+		max-width: none;
+		padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+		border-radius: 32px 32px 0 0;
+	}
+	background: var(--background);
+	color: var(--foreground);
+	&::backdrop {
+		background: rgb(0 0 0 / 80%);
+		backdrop-filter: blur(4px);
+	}
+	&[open] {
+		display: grid;
+		grid-template-rows: auto minmax(0, 1fr) 96px;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 12px;
+	}
+	& button {
+		min-width: 44px;
+		min-height: 44px;
+		display: grid;
+		place-items: center;
+	}
+	& .viewer-title,
+	& .viewer-controls,
+	& .viewer-controls > div {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+	& .viewer-title {
+		font-weight: 600;
+	}
+	& .viewer-stage {
+		position: relative;
+		display: grid;
+		place-items: center;
+		min-height: 0;
+	}
+	& img {
+		position: absolute;
+		max-width: 100%;
+		max-height: 100%;
+		border-radius: 8px;
+		object-fit: contain;
+		touch-action: pan-y pinch-zoom;
+		user-select: none;
+	}
+	& .viewer-stage p,
+	&[aria-busy="true"] .viewer-stage::after {
+		position: absolute;
+		inset: 50% 0 auto;
+		text-align: center;
+	}
+	&[aria-busy="true"] .viewer-stage::after {
+		content: "…";
+	}
+	& .viewer-controls {
+		justify-content: center;
+		gap: 16px;
+	}
+	& [data-step] {
+		display: flex;
+		gap: 6px;
+		background: var(--secondary);
+	}
+	& .viewer-controls > div {
+		overflow-x: auto;
+		gap: 8px;
+	}
+	& [data-index]::before {
+		content: "";
+		width: 8px;
+		height: 8px;
+		border-radius: 8px;
+		background: color-mix(in srgb, var(--foreground) 50%, transparent);
+		transition:
+			width 150ms,
+			background-color 150ms;
+	}
+	& [aria-current="true"]::before {
+		width: 24px;
+		background: var(--foreground);
+	}
+}
+.tilly [data-reminder-status="done"] {
+	& .completed {
+		color: oklch(69.6% 0.17 162.48);
+	}
+	& .initial {
+		outline: 2px solid oklch(76.5% 0.177 163.223);
+	}
+}
+.tilly :is([data-note-status="deleted"], [data-reminder-status="deleted"]) {
+	& .initial,
+	& .journal-images {
+		filter: grayscale(1);
+	}
+	& .journal-images button:disabled {
+		opacity: 1;
+	}
+}

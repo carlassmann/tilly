@@ -1,4 +1,4 @@
-import { Result } from "better-result"
+import { Effect } from "effect"
 
 export { processAllUsers, removeStaleRefs }
 
@@ -12,59 +12,34 @@ type RefLike = {
 function processAllUsers<R extends RefLike>(
 	refs: Record<string, R | undefined>,
 	isStale: (ref: R) => boolean,
-	callback: (ref: R, currentUtc: Date) => Promise<UserResult>,
+	callback: (ref: R, currentUtc: Date) => Effect.Effect<UserResult>,
 ) {
-	return Result.await(
-		Result.tryPromise({
-			try: async () => {
-				let results: Array<{ userId: string; success: boolean }> = []
-				let staleRefKeys: string[] = []
-				let currentUtc = new Date()
-				let promises: Promise<void>[] = []
-				let maxConcurrent = 50
-
-				for (let [settingsId, ref] of Object.entries(refs)) {
-					if (!ref) continue
-
-					let settings = ref.notificationSettings
-					if (!settings?.$isLoaded) continue
-
-					if (isStale(ref)) {
-						staleRefKeys.push(settingsId)
-						continue
-					}
-
-					if (promises.length >= maxConcurrent) {
-						await Promise.race(promises)
-					}
-
-					let promise = callback(ref, currentUtc)
-						.then(result => {
-							if (result) results.push(result)
-						})
-						.catch((error: unknown) => {
-							let message =
-								error instanceof Error ? error.message : String(error)
-							console.error(`[Push] ${ref.userId}: ${message}`)
-						})
-						.finally(() => {
-							let index = promises.indexOf(promise)
-							if (index > -1) promises.splice(index, 1)
-						})
-
-					promises.push(promise)
-				}
-
-				await Promise.allSettled(promises)
-				return { results, staleRefKeys }
-			},
-			catch: error => {
-				throw error
-			},
-		}),
-	)
+	return Effect.gen(function* () {
+		const currentUtc = new Date()
+		const staleRefKeys: string[] = []
+		const active: R[] = []
+		for (const [id, ref] of Object.entries(refs)) {
+			if (!ref?.notificationSettings?.$isLoaded) continue
+			if (isStale(ref)) staleRefKeys.push(id)
+			else active.push(ref)
+		}
+		const deliveries = yield* Effect.forEach(
+			active,
+			ref =>
+				callback(ref, currentUtc).pipe(
+					Effect.catchCause(cause =>
+						Effect.logError(
+							"Notification delivery failed",
+							ref.userId,
+							cause,
+						).pipe(Effect.as(undefined)),
+					),
+				),
+			{ concurrency: 50 },
+		)
+		return { results: deliveries.filter(r => r !== undefined), staleRefKeys }
+	})
 }
-
 function removeStaleRefs(
 	refs: { $jazz: { delete(key: string): void } },
 	staleRefKeys: string[],

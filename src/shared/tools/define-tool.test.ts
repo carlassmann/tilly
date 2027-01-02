@@ -1,7 +1,8 @@
-import { describe, expect, test } from "vitest"
-import { z } from "zod"
+import { describe, expect, test } from "bun:test"
+import { Effect, Schema as S } from "effect"
 import {
 	defineTool,
+	clientTool,
 	operationSchema,
 	deletedSchema,
 	mutationSchema,
@@ -10,23 +11,23 @@ import {
 
 let stubWorker = undefined as unknown as Worker
 
-describe("defineTool — server tool", () => {
-	let buildEcho = () =>
-		defineTool({
-			description: "echo",
-			input: z.object({ value: z.string() }),
-			output: z.object({ echoed: z.string() }),
-			serverOp: async (_worker, input) => ({ echoed: input.value }),
-		})
+const buildEcho = () =>
+	defineTool("echo", {
+		description: "echo",
+		input: S.Struct({ value: S.String }),
+		output: S.Struct({ echoed: S.String }),
+		serverOp: async (_worker, input) => ({ echoed: input.value }),
+	})
 
+describe("defineTool — server tool", () => {
 	test("returns a worker-bound factory with execute", () => {
-		let tool = buildEcho()(stubWorker)
-		expect(typeof tool.execute).toMatchInlineSnapshot(`"function"`)
+		let tool = buildEcho()
+		expect(typeof tool.execute(stubWorker)).toMatchInlineSnapshot(`"function"`)
 	})
 
 	test("execute passes success through", async () => {
-		let tool = buildEcho()(stubWorker)
-		let out = await tool.execute!({ value: "hi" }, fakeOptions())
+		let tool = buildEcho()
+		let out = await Effect.runPromise(tool.execute(stubWorker)({ value: "hi" }))
 		expect(out).toMatchInlineSnapshot(`
 			{
 			  "echoed": "hi",
@@ -35,15 +36,15 @@ describe("defineTool — server tool", () => {
 	})
 
 	test("execute wraps thrown errors as { error }", async () => {
-		let tool = defineTool({
+		let tool = defineTool("boom", {
 			description: "boom",
-			input: z.object({}),
-			output: z.object({ ok: z.boolean() }),
+			input: S.Struct({}),
+			output: S.Struct({ ok: S.Boolean }),
 			serverOp: async () => {
 				throw new Error("kaboom")
 			},
-		})(stubWorker)
-		let out = await tool.execute!({}, fakeOptions())
+		})
+		let out = await Effect.runPromise(tool.execute(stubWorker)({}))
 		expect(out).toMatchInlineSnapshot(`
 			{
 			  "error": "kaboom",
@@ -52,14 +53,11 @@ describe("defineTool — server tool", () => {
 	})
 
 	test("output schema unions error branch with success", () => {
-		let tool = buildEcho()(stubWorker)
-		let schema = tool.outputSchema as unknown as z.ZodType
-		expect(schema.safeParse({ error: "nope" })).toMatchInlineSnapshot(`
+		expect(
+			S.decodeUnknownSync(buildEcho().tool.successSchema)({ error: "nope" }),
+		).toMatchInlineSnapshot(`
 			{
-			  "data": {
-			    "error": "nope",
-			  },
-			  "success": true,
+			  "error": "nope",
 			}
 		`)
 	})
@@ -67,56 +65,51 @@ describe("defineTool — server tool", () => {
 
 describe("defineTool — client tool", () => {
 	test("omitting serverOp yields a tool without execute", () => {
-		let clientTool = defineTool({
+		let tool = clientTool("client", {
 			description: "client-side",
-			input: z.object({ q: z.string() }),
-			output: z.object({ a: z.string() }),
+			input: S.Struct({ q: S.String }),
+			output: S.Struct({ a: S.String }),
 		})
-		expect(clientTool.execute).toMatchInlineSnapshot(`undefined`)
+		expect(tool.execution).toMatchInlineSnapshot(`"client"`)
 	})
 
 	test("cancellable adds the cancelled branch", () => {
-		let clientTool = defineTool({
+		let tool = clientTool("ask", {
 			description: "ask",
-			input: z.object({ q: z.string() }),
-			output: z.object({ answer: z.string() }),
-			cancellable: true,
+			input: S.Struct({ q: S.String }),
+			output: S.Struct({ answer: S.String }),
 		})
-		let schema = clientTool.outputSchema as unknown as z.ZodType
-		expect(schema.safeParse({ cancelled: true, reason: "user closed" }))
-			.toMatchInlineSnapshot(`
+		expect(
+			S.decodeUnknownSync(tool.successSchema)({
+				cancelled: true,
+				reason: "user closed",
+			}),
+		).toMatchInlineSnapshot(`
 			{
-			  "data": {
-			    "cancelled": true,
-			    "reason": "user closed",
-			  },
-			  "success": true,
+			  "cancelled": true,
+			  "reason": "user closed",
 			}
 		`)
 	})
 
 	test("non-cancellable rejects cancelled output", () => {
-		let clientTool = defineTool({
-			description: "no-cancel",
-			input: z.object({}),
-			output: z.object({ ok: z.boolean() }),
-		})
-		let schema = clientTool.outputSchema as unknown as z.ZodType
-		let { error } = schema.safeParse({ cancelled: true, reason: "x" })
-		expect(error && z.prettifyError(error)).toMatchInlineSnapshot(
-			`"✖ Invalid input"`,
-		)
+		expect(
+			S.decodeUnknownOption(buildEcho().tool.successSchema)({
+				cancelled: true,
+				reason: "x",
+			})._tag,
+		).toMatchInlineSnapshot(`"None"`)
 	})
 })
 
 describe("operationSchema / deletedSchema", () => {
-	let current = z.object({ id: z.string(), name: z.string() })
+	let current = S.Struct({ id: S.String, name: S.String })
 
 	test("accept each operation shape", () => {
 		let create = { operation: "create", current: { id: "1", name: "Ada" } }
 		let update = { ...create, operation: "update", previous: create.current }
 		let deleted = { operation: "delete", previous: create.current }
-		let cases: [string, z.ZodType, unknown][] = [
+		let cases: [string, S.Top, unknown][] = [
 			["operationSchema create", operationSchema(current), create],
 			["operationSchema update", operationSchema(current), update],
 			["deletedSchema delete", deletedSchema(current), deleted],
@@ -125,8 +118,7 @@ describe("operationSchema / deletedSchema", () => {
 			["mutationSchema delete", mutationSchema(current), deleted],
 		]
 		let table = cases.map(
-			([label, schema, value]) =>
-				`${label} -> ${schema.safeParse(value).success}`,
+			([label, schema, value]) => `${label} -> ${S.is(schema)(value)}`,
 		)
 		expect(table).toMatchInlineSnapshot(`
 			[
@@ -140,11 +132,3 @@ describe("operationSchema / deletedSchema", () => {
 		`)
 	})
 })
-
-function fakeOptions() {
-	return {
-		toolCallId: "test",
-		messages: [],
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- tests only need the fields execute reads
-	} as any
-}

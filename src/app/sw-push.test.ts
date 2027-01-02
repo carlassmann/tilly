@@ -1,15 +1,4 @@
-import { expect, test, vi } from "vitest"
-
-vi.mock("workbox-core", () => ({ setCacheNameDetails: vi.fn() }))
-vi.mock("workbox-precaching", () => ({
-	cleanupOutdatedCaches: vi.fn(),
-	createHandlerBoundToURL: vi.fn(),
-	precacheAndRoute: vi.fn(),
-}))
-vi.mock("workbox-routing", () => ({
-	registerRoute: vi.fn(),
-	NavigationRoute: class {},
-}))
+import { expect, test, vi } from "bun:test"
 
 test("push notifications shown by the service worker", async () => {
 	let testPush = { title: "Test", url: "/app/settings", isTest: true }

@@ -1,4 +1,5 @@
 import { deleteCoValues, type Loaded, type ID, type CoValue } from "jazz-tools"
+import { isPersonAdmin } from "./person-utils"
 import { Note, Person, Reminder, type UserAccount } from "../schema/user"
 
 /**
@@ -57,25 +58,12 @@ export async function permanentlyDeleteAllPeople(
 		}
 	>,
 ) {
-	// Delete all active people
-	for (let person of me.root.people.values()) {
-		if (!person) continue
+	for (const person of [...me.root.people, ...(me.root.inactivePeople ?? [])]) {
+		if (!person || !isPersonAdmin(person)) continue
 		try {
 			await permanentlyDeletePerson(person)
 		} catch {
 			// Person may not be accessible, skip
-		}
-	}
-
-	// Delete all inactive people
-	if (me.root.inactivePeople) {
-		for (let person of me.root.inactivePeople.values()) {
-			if (!person) continue
-			try {
-				await permanentlyDeletePerson(person)
-			} catch {
-				// Person may not be accessible, skip
-			}
 		}
 	}
 }

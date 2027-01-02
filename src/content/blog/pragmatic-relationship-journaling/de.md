@@ -1,13 +1,17 @@
 ---
-title: "Notizen und Erinnerungen: Pragmatisches Beziehungs-Journaling"
-description: "Eine Notiz pro Person. Eine Erinnerung pro Follow-up. Ein Journaling-System für Beziehungen, das man tatsächlich durchhalten kann."
-pubDate: "16. Oktober 2025"
-tags: ["guide"]
-author:
-  name: "Carl Assmann"
-  role: "Creator"
-  avatar: "/images/avatars/carl.webp"
-ogImage: "/blog/pragmatic-relationship-journaling/og.png"
+{
+  "title": "Notizen und Erinnerungen: Pragmatisches Beziehungs-Journaling",
+  "description": "Eine Notiz pro Person. Eine Erinnerung pro Follow-up. Ein Journaling-System für Beziehungen, das man tatsächlich durchhalten kann.",
+  "pubDate": "16. Oktober 2025",
+  "tags": ["guide"],
+  "author":
+    {
+      "name": "Carl Assmann",
+      "role": "Creator",
+      "avatar": "/images/avatars/carl.webp"
+    },
+  "ogImage": "/blog/pragmatic-relationship-journaling/og.png"
+}
 ---
 
 Tagebuch führen fand ich schon immer eine gute Idee. In meiner Vorstellung würde ich jeden Tag zur gleichen Zeit in Ruhe ein paar durchdachte Zeilen in ein schönes Notizbuch schreiben. Aber so läuft mein Leben nicht. Gedanken kommen und gehen. Das Wichtigste und Aktuellste will ich ganz oben haben. Dinge soll ich schnell finden können. Mein Tagebuch muss zu meinem Leben passen, nicht andersherum.

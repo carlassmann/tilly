@@ -1,4 +1,4 @@
-import { expect, test } from "vitest"
+import { expect, test } from "bun:test"
 import { setActiveAccount } from "jazz-tools/testing"
 import { Person } from "#shared/schema/user"
 import {
@@ -6,7 +6,7 @@ import {
 	requireLoaded,
 	seedPerson,
 } from "#shared/tools/test-helpers"
-import { isPersonAdmin, getPersonOwnerName } from "./person-utils"
+import { isPersonAdmin, getPersonOwnerName } from "#shared/lib/person-utils"
 
 test("isPersonAdmin", async () => {
 	let owner = await createAccount({ isCurrentActive: true })

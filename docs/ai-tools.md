@@ -1,6 +1,8 @@
 # AI Tools
 
-- Tool functions in `tools.ts` use operations internally
+- `src/shared/tools/tools.ts` registers Effect AI tools with `Toolkit.make`. `defineTool` binds each server handler to the current Jazz account.
+- Use `clientTool` for calls that require a person's response. The chat stops at an unanswered call, and the browser records the answer in Jazz before resuming.
+- Keep saved messages compatible with version one. `chunk-handler.ts` writes streamed parts and `load-messages.ts` converts completed turns back to Effect prompts.
 - Return sanitized data (exclude `_ref` properties)
 - No file upload support in AI tools
 

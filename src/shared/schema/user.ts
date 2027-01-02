@@ -1,7 +1,6 @@
 import { Group, co, z, type ResolveQuery } from "jazz-tools"
-import { isBefore, isToday } from "date-fns"
 
-export { isDeleted, isDueToday, sortByUpdatedAt, sortByDeletedAt }
+export { isDeleted }
 
 export let PushDevice = z.object({
 	isEnabled: z.boolean(),
@@ -204,64 +203,4 @@ async function runMigrationV1(
 
 function isDeleted(item: { deletedAt?: Date }): boolean {
 	return item.deletedAt !== undefined
-}
-
-function isDueToday(reminder: { dueAtDate: string }): boolean {
-	let dateToCheck = new Date(reminder.dueAtDate)
-	return isToday(dateToCheck) || isBefore(dateToCheck, new Date())
-}
-
-function sortByUpdatedAt<
-	T extends {
-		updatedAt?: Date
-		createdAt?: Date
-		$jazz: {
-			lastUpdatedAt: number
-			createdAt: number
-		}
-	},
->(arr: Array<T>): Array<T> {
-	return arr.sort((a, b) => {
-		let aTime = (
-			a.updatedAt ||
-			a.createdAt ||
-			new Date(a.$jazz.lastUpdatedAt || a.$jazz.createdAt)
-		).getTime()
-		let bTime = (
-			b.updatedAt ||
-			b.createdAt ||
-			new Date(b.$jazz.lastUpdatedAt || b.$jazz.createdAt)
-		).getTime()
-		return bTime - aTime
-	})
-}
-
-function sortByDeletedAt<
-	T extends {
-		deletedAt?: Date
-		updatedAt?: Date
-		createdAt?: Date
-		$jazz: {
-			lastUpdatedAt: number
-			createdAt: number
-		}
-	},
->(arr: Array<T>): Array<T> {
-	return arr.sort((a, b) => {
-		let aTime =
-			a.deletedAt?.getTime() ??
-			(
-				a.updatedAt ||
-				a.createdAt ||
-				new Date(a.$jazz.lastUpdatedAt || a.$jazz.createdAt)
-			).getTime()
-		let bTime =
-			b.deletedAt?.getTime() ??
-			(
-				b.updatedAt ||
-				b.createdAt ||
-				new Date(b.$jazz.lastUpdatedAt || b.$jazz.createdAt)
-			).getTime()
-		return bTime - aTime
-	})
 }

@@ -1,4 +1,4 @@
-import { nanoid } from "nanoid"
+import { Effect, Result } from "effect"
 import type { User } from "@clerk/backend"
 import type { co, Loaded } from "jazz-tools"
 import { UserAccount, Assistant } from "#shared/schema/user"
@@ -72,13 +72,14 @@ async function sendCompletionNotification(
 
 		logger(`Sending completion notification to ${devices.length} devices`)
 
-		let results = await Promise.allSettled(
-			devices.map(device => sendNotificationToDevice(device, payload)),
+		let results = await Effect.runPromise(
+			Effect.forEach(
+				devices,
+				device => Effect.result(sendNotificationToDevice(device, payload)),
+				{ concurrency: 10 },
+			),
 		)
-
-		let successCount = results.filter(
-			r => r.status === "fulfilled" && r.value.isOk(),
-		).length
+		let successCount = results.filter(Result.isSuccess).length
 		logger(
 			`Completion notification sent to ${successCount}/${devices.length} devices`,
 		)
@@ -94,7 +95,7 @@ async function waitForAcknowledgment(
 	chat: co.loaded<typeof Assistant>,
 	timeoutMs: number,
 ): Promise<boolean> {
-	let checkId = nanoid()
+	let checkId = crypto.randomUUID()
 	chat.$jazz.set("notificationCheckId", checkId)
 
 	await chat.$jazz.waitForSync()

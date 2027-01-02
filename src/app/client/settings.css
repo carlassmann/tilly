@@ -1,0 +1,253 @@
+.tilly:has(.settings) {
+	padding-top: calc(24px + env(safe-area-inset-top));
+	@media (min-width: 768px) {
+		padding-bottom: 48px;
+	}
+}
+.tilly section.settings {
+	overflow-wrap: anywhere;
+	--control: 36px;
+	--outline: color-mix(in oklab,var(--muted) 60%,transparent);
+	& .settings-section {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 24px 32px;
+		padding-block: 32px;
+		border-bottom: 1px solid var(--border);
+		& > * {
+			min-width: 0;
+		}
+		& > div:first-child > small {
+			line-height: 24px;
+		}
+	}
+	& > .settings-section:last-child {
+		border: 0;
+	}
+	& fieldset {
+		border: 0;
+		padding: 0;
+		margin: 0;
+	}
+	& h2 {
+		font: 600 18px/28px Geist;
+		margin-bottom: 6px;
+	}
+	& small {
+		line-height: 20px;
+	}
+	& :is(strong, label) {
+		display: block;
+		font: 500 14px/20px Geist;
+		margin: 0 0 4px;
+	}
+	& * + :is(strong, label) {
+		margin-top: 20px;
+	}
+	& :is(input, select) {
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--outline);
+		margin: 8px 0 0;
+		padding: 6px 12px;
+		height: var(--control);
+		font: 400 14px/20px Geist;
+	}
+	& .settings-actions,
+	& .settings-links,
+	& .auth,
+	& .settings-name {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	& .settings-actions,
+	& .auth,
+	& form > button {
+		margin-top: 12px;
+	}
+	& .auth button {
+		flex: none;
+	}
+	& button,
+	& .settings-links a {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 14px;
+		font: 500 14px/20px Geist;
+		min-height: var(--control);
+		padding: 6px 12px;
+		border: 1px solid transparent;
+		border-radius: 999px;
+		cursor: pointer;
+	}
+	& button:not(.primary),
+	& .settings-links a {
+		border-color: var(--border);
+		background: var(--outline);
+		&:hover {
+			background: var(--muted);
+		}
+	}
+	& button.primary {
+		background-clip: padding-box;
+	}
+	& button.danger {
+		border-color: transparent;
+		background: color-mix(in oklab, var(--destructive) 10%, transparent);
+		background-clip: padding-box;
+	}
+	& button:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+	& .settings-name {
+		margin-top: 10px;
+		& span {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			font-size: 14px;
+			line-height: 36px;
+			padding: 0 13px;
+			background: var(--border);
+			border-radius: 999px;
+		}
+	}
+	& .settings-language {
+		& label {
+			line-height: 14px;
+		}
+		& select {
+			margin-block: 10px;
+		}
+		& small {
+			font: 400 12px/16px Geist;
+		}
+	}
+	& .settings-alert {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		align-self: start;
+		font-weight: 500;
+		padding: 16px;
+		min-height: 56px;
+		border: 1px solid var(--border);
+		border-radius: 26px;
+		color: var(--foreground);
+		&.danger {
+			display: block;
+			color: var(--destructive);
+			margin-top: 20px;
+			font-weight: 400;
+		}
+	}
+	& .settings-data {
+		& > button,
+		& > div > button {
+			margin: 8px 0 0;
+			vertical-align: top;
+		}
+		& [hidden] {
+			display: none;
+		}
+		& :is(.settings-export, .settings-import)::before {
+			content: "";
+			width: 16px;
+			height: 16px;
+			background: currentColor;
+			mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black'%3E%3Cpath d='M8 1V11M5 8L8 11L11 8M1 11V14H15V11'/%3E%3C/svg%3E");
+		}
+		& .settings-import::before {
+			transform: scaleY(-1);
+		}
+	}
+	& .settings-links {
+		align-self: start;
+	}
+	& .settings-links a {
+		color: inherit;
+		text-decoration: none;
+		border-color: transparent;
+		background-clip: padding-box;
+	}
+	& .settings-about {
+		display: grid;
+		gap: 20px;
+		& a {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			color: var(--muted-foreground);
+			text-decoration: none;
+			padding: 0;
+			font: 400 14px/20px Geist;
+		}
+		& a:hover {
+			color: var(--foreground);
+		}
+		& svg {
+			width: 20px;
+			height: 20px;
+		}
+	}
+	& .settings-dialog {
+		& form > strong,
+		& form > label {
+			margin: 16px 0 8px;
+			line-height: 14px;
+		}
+		& form > small.danger:not(.settings-alert) {
+			display: none;
+		}
+		& form:has(:user-invalid) > small.danger {
+			display: block;
+		}
+		& .settings-actions {
+			gap: 12px;
+			margin-top: 16px;
+		}
+		& .settings-actions button {
+			flex: 1;
+		}
+	}
+	@media (min-width: 768px) {
+		margin-top: 40px;
+		& h1 {
+			margin-bottom: 24px;
+		}
+		& .settings-section {
+			grid-template-columns: 16rem minmax(0, 1fr);
+		}
+	}
+	@media (max-width: 767px) {
+		--control: 44px;
+		& .settings-data > div + strong {
+			margin-top: 24px;
+		}
+		& h2 {
+			font: 600 20px/32px Geist;
+		}
+		& .auth {
+			gap: 10px;
+		}
+		& .auth button {
+			flex: 1;
+		}
+		& .settings-name span,
+		& input {
+			font-size: 16px;
+		}
+		& .pwa-settings > div > button {
+			width: 100%;
+		}
+		& .settings-about {
+			gap: 24px;
+		}
+	}
+}

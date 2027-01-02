@@ -28,13 +28,19 @@ function getOrRestoreInviteData(): InviteData | null {
 	let currentHash = window.location.hash
 	let parsed = parseInviteHash(currentHash)
 	if (parsed) {
-		localStorage.setItem(PENDING_INVITE_KEY, currentHash)
+		sessionStorage.setItem(PENDING_INVITE_KEY, currentHash)
 		return parsed
 	}
 
-	let pending = localStorage.getItem(PENDING_INVITE_KEY)
+	if (currentHash) return null
+	let pending = sessionStorage.getItem(PENDING_INVITE_KEY)
 	if (pending) {
-		window.location.hash = pending
+		history.replaceState(
+			history.state,
+			"",
+			location.pathname + location.search + pending,
+		)
+		sessionStorage.removeItem(PENDING_INVITE_KEY)
 		return parseInviteHash(pending)
 	}
 

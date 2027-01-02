@@ -1,4 +1,4 @@
-import { Result } from "better-result"
+import { Effect } from "effect"
 import type { co } from "jazz-tools"
 import type { ServerAccount } from "#shared/schema/server"
 import type { NotFound, ServerError, SyncFailed } from "#server/lib/errors"
@@ -28,10 +28,10 @@ type DeliveryResult = {
 
 type DeliveryError = NotFound | ServerError | SyncFailed
 
-async function deliverNotifications(
+function deliverNotifications(
 	worker: co.loaded<typeof ServerAccount>,
-): Promise<Result<DeliveryResult, DeliveryError>> {
-	return Result.gen(async function* () {
+): Effect.Effect<DeliveryResult, DeliveryError> {
+	return Effect.gen(function* () {
 		let refs = yield* loadServerRefs(worker)
 		let { results, staleRefKeys } = yield* processAllUsers(
 			refs,
@@ -44,53 +44,53 @@ async function deliverNotifications(
 		)
 		removeStaleRefs(refs, staleRefKeys)
 		yield* syncWorker(worker)
-		return Result.ok({
+		return {
 			message: `Processed ${results.length} notification deliveries`,
 			results,
-		})
+		}
 	})
 }
 
-async function deliverToUser(
-	ref: LoadedRef,
-	currentUtc: Date,
-): Promise<{ userId: string; success: boolean } | undefined> {
-	let { userId } = ref
-	let settings = ref.notificationSettings
+function deliverToUser(ref: LoadedRef, currentUtc: Date) {
+	return Effect.gen(function* () {
+		let { userId } = ref
+		let settings = ref.notificationSettings
 
-	if (!isPastNotificationTime(settings, currentUtc)) return undefined
-	if (wasDeliveredToday(settings, currentUtc)) return undefined
+		if (!isPastNotificationTime(settings, currentUtc)) return undefined
+		if (wasDeliveredToday(settings, currentUtc)) return undefined
 
-	let enabledDevices = getEnabledDevices(settings)
-	if (enabledDevices.length === 0) {
-		markAsDelivered(settings, currentUtc)
+		let enabledDevices = getEnabledDevices(settings)
+		if (enabledDevices.length === 0) {
+			markAsDelivered(settings, currentUtc)
+			return undefined
+		}
+
+		let payload = createLocalizedNotificationPayload(userId, settings.language)
+		let anySuccess = false
+
+		for (let device of enabledDevices) {
+			yield* sendNotificationToDevice(device, payload).pipe(
+				Effect.match({
+					onSuccess: () => {
+						anySuccess = true
+					},
+					onFailure: e => {
+						console.error(
+							`[Push] ${userId}: Failed device ${device.endpoint.slice(-10)}: ${e.message}`,
+						)
+						if (e.shouldRemove) {
+							removeDeviceByEndpoint(settings, device.endpoint)
+						}
+					},
+				}),
+			)
+		}
+
+		if (anySuccess) {
+			markAsDelivered(settings, currentUtc)
+			return { userId, success: true }
+		}
+
 		return undefined
-	}
-
-	let payload = createLocalizedNotificationPayload(userId, settings.language)
-	let anySuccess = false
-
-	for (let device of enabledDevices) {
-		let result = await sendNotificationToDevice(device, payload)
-		result.match({
-			ok: () => {
-				anySuccess = true
-			},
-			err: e => {
-				console.error(
-					`[Push] ${userId}: Failed device ${device.endpoint.slice(-10)}: ${e.message}`,
-				)
-				if (e.shouldRemove) {
-					removeDeviceByEndpoint(settings, device.endpoint)
-				}
-			},
-		})
-	}
-
-	if (anySuccess) {
-		markAsDelivered(settings, currentUtc)
-		return { userId, success: true }
-	}
-
-	return undefined
+	})
 }

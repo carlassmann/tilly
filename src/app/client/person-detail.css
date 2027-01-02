@@ -1,0 +1,137 @@
+.tilly .person-detail {
+	& .person {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 24px;
+	}
+	@media (min-width: 768px) {
+		& .person {
+			flex-direction: row;
+		}
+	}
+	& .person-info p {
+		white-space: normal;
+		margin: 12px 0;
+		line-height: 24px;
+	}
+	& .person .row,
+	& .person small {
+		margin: 0;
+	}
+	& .person small {
+		line-height: 20px;
+	}
+	& .person-info {
+		width: 100%;
+		min-width: 0;
+	}
+	& .person-info strong {
+		color: var(--primary);
+	}
+	& .person-avatar {
+		flex: none;
+		padding: 0;
+	}
+	& .person :is(.initial, .photo) {
+		width: 192px;
+		height: 192px;
+		max-height: none;
+		object-fit: cover;
+		border-radius: 50%;
+		margin: 0;
+	}
+	& .person-actions h2 {
+		font: 500 16px/16px Geist;
+	}
+	& .person-options,
+	& .sharing,
+	& .memberships {
+		display: grid;
+		gap: 8px;
+		margin-top: 24px;
+		overflow-wrap: anywhere;
+	}
+	& .person-options button,
+	& .memberships .row button {
+		background: color-mix(in oklab, var(--muted) 60%, transparent);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		width: 100%;
+		border: 1px solid var(--border);
+		border-radius: 24px;
+		text-align: left;
+		padding: 0 12px;
+		height: 36px;
+		font: 500 14px/20px Geist;
+	}
+	& .memberships .row button {
+		width: auto;
+		flex-direction: row-reverse;
+		background: var(--primary);
+		color: var(--primary-foreground);
+	}
+	& .memberships .primary,
+	& .sharing .primary {
+		margin: 8px 0 0;
+		width: 100%;
+		justify-content: center;
+	}
+	& .memberships,
+	& .sharing {
+		margin-top: 0;
+		font: 400 14px/20px Geist;
+	}
+	& .memberships > small,
+	& .sharing > small:first-child {
+		margin-bottom: 16px;
+	}
+	& .sharing strong {
+		font-weight: 500;
+	}
+	& .sharing section {
+		margin-top: 16px;
+	}
+	& .sharing section small,
+	& .sharing > .primary {
+		margin-top: 0;
+	}
+	& .sharing > .primary {
+		height: 36px;
+	}
+	& .person-options > .danger,
+	& .memberships .row button.danger {
+		color: var(--destructive);
+		background: color-mix(in oklab, var(--destructive) 10%, transparent);
+		border-color: transparent;
+	}
+	& .person-options > button:last-child {
+		margin-top: 16px;
+		justify-content: center;
+	}
+	@media (pointer: coarse) {
+		& .person .row button {
+			height: 44px;
+		}
+		& .person-actions .close {
+			padding: 14px;
+		}
+		& .person-options button,
+		& .memberships .row button,
+		& .memberships .primary,
+		& .sharing > .primary {
+			height: 44px;
+		}
+		& .person-actions h2 {
+			margin-top: 20px;
+		}
+	}
+	& .switcher .menu button {
+		display: flex;
+		align-items: center;
+		width: 100%;
+		gap: 8px;
+	}
+}

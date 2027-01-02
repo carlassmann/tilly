@@ -1,38 +1,17 @@
 import type { KnipConfig } from "knip"
-
-const config: KnipConfig = {
+export default {
 	entry: [
-		"src/pages/**/*.astro",
-		"src/pages/**/*.ts",
-		"src/middleware.ts",
-		"src/content.config.ts",
-		"src/app/main.tsx",
+		"test-stubs/setup.ts",
+		"lint/index.js",
+		"lint/check.ts",
+		"src/**/*.test.ts",
+		"src/main.ts",
 		"src/app/sw.ts",
-		"src/server/**/*.ts",
-		"src/www/**/*.tsx",
-		"scripts/*.ts",
-		"scripts/*.tsx",
-		"scripts/*.js",
+		"src/server/cloudflare.ts",
+		"vite.config.ts",
+		"cloudflare.config.ts",
+		"scripts/*.{ts,js}",
 	],
-	project: ["src/**/*", "scripts/**/*"],
-	ignore: ["src/shared/ui/**"],
-	ignoreDependencies: [
-		"@astrojs/check",
-		"@fontsource/inter",
-		"@tanstack/react-router-devtools",
-		"@tanstack/router-cli",
-		"@testing-library/jest-dom",
-		"@testing-library/react",
-		"oxc-transform-react",
-		"cmdk",
-		"tsx",
-		"workbox-strategies",
-		"workbox-window",
-	],
-	// Ignore Astro Props interfaces - they're used for type checking
+	project: ["src/**/*.ts", "scripts/**/*.{ts,js}"],
 	ignoreExportsUsedInFile: true,
-	astro: true,
-	vitest: true,
-}
-
-export default config
+} satisfies KnipConfig

@@ -1,4 +1,4 @@
-import { z } from "zod"
+import { Schema as S } from "effect"
 import { co } from "jazz-tools"
 import { createImage } from "jazz-tools/media"
 import { Note, Person } from "#shared/schema/user"
@@ -11,33 +11,35 @@ import {
 
 export { createNote, createAddNoteTool, noteCurrent }
 
-let noteCurrent = z.object({
-	noteId: z.string(),
-	personId: z.string(),
-	title: z.string().optional(),
-	content: z.string(),
-	pinned: z.boolean(),
-	imageCount: z.number().optional(),
-	createdAt: z.string(),
-	updatedAt: z.string(),
-	deletedAt: z.string().optional(),
+let noteCurrent = S.Struct({
+	noteId: S.String,
+	personId: S.String,
+	title: S.optional(S.String),
+	content: S.String,
+	pinned: S.Boolean,
+	imageCount: S.optional(S.Finite),
+	createdAt: S.String,
+	updatedAt: S.String,
+	deletedAt: S.optional(S.String),
 })
 
-type NoteCurrent = z.infer<typeof noteCurrent>
+type NoteCurrent = typeof noteCurrent.Type
 
-let createNoteInput = z.object({
-	personId: z.string().describe("The person's ID"),
-	title: z.string().optional().describe("A short title for the note"),
-	content: z
-		.string()
-		.describe("The note content. Supports markdown formatting."),
-	pinned: z
-		.boolean()
-		.optional()
-		.describe("Whether to pin this note for prominent display"),
+let createNoteInput = S.Struct({
+	personId: S.String.annotate({ description: "The person's ID" }),
+	title: S.optional(S.String).annotate({
+		description: "A short title for the note",
+	}),
+	content: S.String.annotate({
+		description: "The note content. Supports markdown formatting.",
+	}),
+	pinned: S.optional(S.Boolean).annotate({
+		description: "Whether to pin this note for prominent display",
+	}),
 })
 
-type CreateNoteInput = z.infer<typeof createNoteInput> & {
+type CreateNoteInput = typeof createNoteInput.Type & {
+	createdAt?: Date
 	imageFiles?: File[]
 }
 
@@ -58,7 +60,7 @@ async function createNote(
 			title: input.title,
 			content: input.content,
 			pinned: input.pinned ?? false,
-			createdAt: now,
+			createdAt: input.createdAt ?? now,
 			updatedAt: now,
 		},
 		person.$jazz.owner,
@@ -103,7 +105,7 @@ let errors = {
 	PERSON_NOT_FOUND: "person not found",
 } as const
 
-let createAddNoteTool = defineTool({
+let createAddNoteTool = defineTool("addNote", {
 	description: "Add a note to a person using their ID",
 	input: createNoteInput,
 	output: createdSchema(noteCurrent),

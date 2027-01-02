@@ -1,13 +1,17 @@
 ---
-title: "How to Self-Host Tilly"
-description: "A complete guide to hosting your own instance of Tilly with full control over your data and infrastructure"
-pubDate: "October 7 2025"
-tags: ["guide"]
-ogImage: "/blog/self-hosting/og.png"
-author:
-  name: "Carl Assmann"
-  role: "Creator"
-  avatar: "/images/avatars/carl.webp"
+{
+  "title": "How to Self-Host Tilly",
+  "description": "A complete guide to hosting your own instance of Tilly with full control over your data and infrastructure",
+  "pubDate": "October 7 2025",
+  "tags": ["guide"],
+  "ogImage": "/blog/self-hosting/og.png",
+  "author":
+    {
+      "name": "Carl Assmann",
+      "role": "Creator",
+      "avatar": "/images/avatars/carl.webp"
+    }
+}
 ---
 
 > **Update, December 2026:** Tilly now runs on Cloudflare Workers, and the assistant uses Cloudflare Workers AI instead of Gemini. The Vercel and Gemini steps below no longer work with the current code. Follow the [self-hosting section in the README](https://github.com/carlassmann/tilly#self-hosting) instead. Setting up Clerk and Jazz and moving your data still work as described here.

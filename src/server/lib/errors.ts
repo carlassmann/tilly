@@ -1,36 +1,36 @@
-import { TaggedError } from "better-result"
+import { Data } from "effect"
 
-export class WorkerTimeout extends TaggedError("WorkerTimeout")<{
+export class WorkerTimeout extends Data.TaggedError("WorkerTimeout")<{
 	message: string
 }> {}
 
-export class UsageLimitExceeded extends TaggedError("UsageLimitExceeded")<{
+export class UsageLimitExceeded extends Data.TaggedError("UsageLimitExceeded")<{
 	message: string
 }> {}
 
-export class InputTooLarge extends TaggedError("InputTooLarge")<{
+export class InputTooLarge extends Data.TaggedError("InputTooLarge")<{
 	message: string
 	overflow: number
 }> {}
 
-export class EmptyMessages extends TaggedError("EmptyMessages")<{
+export class EmptyMessages extends Data.TaggedError("EmptyMessages")<{
 	message: string
 }> {}
 
-export class NotFound extends TaggedError("NotFound")<{
+export class NotFound extends Data.TaggedError("NotFound")<{
 	message: string
 }> {}
 
-export class SendFailed extends TaggedError("SendFailed")<{
+export class SendFailed extends Data.TaggedError("SendFailed")<{
 	message: string
 	shouldRemove: boolean
 }> {}
 
-export class SyncFailed extends TaggedError("SyncFailed")<{
+export class SyncFailed extends Data.TaggedError("SyncFailed")<{
 	message: string
 }> {}
 
-export class ServerError extends TaggedError("ServerError")<{
+export class ServerError extends Data.TaggedError("ServerError")<{
 	message: string
 }> {}
 

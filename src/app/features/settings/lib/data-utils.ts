@@ -1,14 +1,4 @@
-export { blobToDataURL, dataURLToFile }
-
-async function blobToDataURL(blob: Blob): Promise<string> {
-	return new Promise(resolve => {
-		let reader = new FileReader()
-		reader.onloadend = () => resolve(reader.result as string)
-		reader.readAsDataURL(blob)
-	})
-}
-
-async function dataURLToFile(
+export async function dataURLToFile(
 	dataURL: string,
 	filename = "avatar.jpg",
 ): Promise<File> {

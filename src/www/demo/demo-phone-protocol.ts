@@ -1,5 +1,3 @@
-import { z } from "zod"
-
 export {
 	stageMessage,
 	parseStageMessage,
@@ -9,39 +7,45 @@ export {
 }
 export type { StageMessage, PhoneMessage }
 
-let source = "tilly-demo-phone"
+const source = "tilly-demo-phone"
 
 // Where the landing page's scroll is; the phone works out the rest itself.
-let stageMessageSchema = z.object({
-	source: z.literal(source),
-	locale: z.enum(["en", "de"]),
-	sceneIndex: z.number(),
-	progress: z.number(),
-})
+type StageMessage = {
+	locale: "en" | "de"
+	sceneIndex: number
+	progress: number
+	resume?: boolean
+}
 
-type StageMessage = Omit<z.infer<typeof stageMessageSchema>, "source">
+function fromDemo(data: unknown): data is Record<string, unknown> {
+	return (
+		!!data &&
+		typeof data === "object" &&
+		"source" in data &&
+		data.source === source
+	)
+}
 
 function stageMessage(message: StageMessage) {
 	return { source, ...message }
 }
 
 function parseStageMessage(data: unknown): StageMessage | null {
-	let parsed = stageMessageSchema.safeParse(data)
-	return parsed.success ? parsed.data : null
+	if (!fromDemo(data)) return null
+	const { locale, sceneIndex, progress } = data
+	if (
+		(locale !== "en" && locale !== "de") ||
+		typeof sceneIndex !== "number" ||
+		!Number.isInteger(sceneIndex) ||
+		typeof progress !== "number" ||
+		!Number.isFinite(progress)
+	)
+		return null
+	return { locale, sceneIndex, progress, resume: data.resume === true }
 }
 
 // What the phone tells the page: it has started, the visitor took over, or
 // the wheel turned over it and should scroll the page.
-let phoneMessageSchema = z.discriminatedUnion("type", [
-	z.object({ source: z.literal(source), type: z.literal("ready") }),
-	z.object({ source: z.literal(source), type: z.literal("visitor") }),
-	z.object({
-		source: z.literal(source),
-		type: z.literal("scroll"),
-		deltaY: z.number(),
-	}),
-])
-
 type PhoneMessage =
 	{ type: "ready" } | { type: "visitor" } | { type: "scroll"; deltaY: number }
 
@@ -50,8 +54,16 @@ function phoneMessage(message: PhoneMessage) {
 }
 
 function parsePhoneMessage(data: unknown): PhoneMessage | null {
-	let parsed = phoneMessageSchema.safeParse(data)
-	return parsed.success ? parsed.data : null
+	if (!fromDemo(data)) return null
+	const { type, deltaY } = data
+	if (type === "ready" || type === "visitor") return { type }
+	if (
+		type === "scroll" &&
+		typeof deltaY === "number" &&
+		Number.isFinite(deltaY)
+	)
+		return { type, deltaY }
+	return null
 }
 
 // The page's scroll drives the story, so the wheel over the phone scrolls the

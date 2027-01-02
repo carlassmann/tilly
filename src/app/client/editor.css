@@ -1,0 +1,450 @@
+.tilly .sheet .panel.editor {
+	& .avatar-crop {
+		inset: 24px 0 auto;
+		margin: 0 auto;
+		width: min(448px, 100%);
+		max-width: 100%;
+		max-height: 95dvh;
+		box-shadow: var(--shadow);
+		padding: 24px;
+		border-radius: 26px;
+		background: var(--background);
+		color: inherit;
+		&::backdrop {
+			background: transparent;
+		}
+		& h2 {
+			font: 500 16px/16px Geist;
+		}
+		& .crop-close {
+			position: absolute;
+			top: 12px;
+			right: 16px;
+			font-size: 20px;
+		}
+		& .crop-stage {
+			position: relative;
+			display: grid;
+			place-items: center;
+			background: #888 no-repeat;
+			height: min(256px, 40dvh);
+			margin: 24px 0;
+			overflow: hidden;
+		}
+		& .crop-stage::after {
+			content: "";
+			position: absolute;
+			width: min(244px, 100%, 38dvh);
+			aspect-ratio: 1;
+			border: 1px solid #fff9;
+			box-shadow: 0 0 0 500px #0008;
+			background:
+				linear-gradient(to right, #fff7 1px, transparent 1px),
+				linear-gradient(to bottom, #fff7 1px, transparent 1px);
+			background-size: calc(100% / 3) calc(100% / 3);
+			pointer-events: none;
+		}
+		& canvas {
+			display: block;
+			width: min(244px, 100%, 38dvh);
+			aspect-ratio: 1;
+			cursor: move;
+			touch-action: none;
+		}
+		& input[type="range"] {
+			position: absolute;
+			width: 1px;
+			opacity: 0;
+			padding: 0;
+			accent-color: var(--primary);
+			height: 32px;
+			&:focus-visible {
+				opacity: 1;
+				width: 40%;
+			}
+		}
+		& .crop-actions {
+			display: flex;
+			justify-content: end;
+			gap: 8px;
+			& button {
+				margin: 0;
+				height: 36px;
+			}
+			& .cancel {
+				border: 1px solid var(--border);
+				background: color-mix(in oklab, var(--muted) 60%, transparent);
+			}
+		}
+		@media (max-width: 767px) {
+			inset: auto 0 0;
+			padding: 44px 16px 16px;
+			border-radius: 26px 26px 0 0;
+			& .crop-close {
+				top: 22px;
+			}
+			& .crop-actions {
+				flex-direction: column-reverse;
+			}
+			& .crop-actions button {
+				height: 44px;
+			}
+		}
+	}
+	&[aria-busy="true"] :is(.editor-switch, .upload, [readonly]) {
+		cursor: progress;
+	}
+	& label,
+	& .editor-images {
+		margin-top: 16px;
+		font: 500 14px/14px Geist;
+	}
+	& textarea {
+		height: auto;
+		field-sizing: content;
+		resize: none;
+	}
+	& > small {
+		display: block;
+		overflow-wrap: anywhere;
+	}
+	& .editor-error {
+		display: none;
+	}
+	& [aria-invalid] + .editor-error,
+	& div:has(> [aria-invalid]) + .editor-error {
+		display: block;
+		color: var(--destructive);
+		font-weight: 400;
+	}
+	& label:has([aria-invalid]),
+	& label:has(+ div > [aria-invalid]) {
+		color: var(--destructive);
+	}
+	& [aria-invalid] {
+		border-color: var(--destructive);
+		outline-color: color-mix(in oklab, var(--destructive) 20%, transparent);
+		color: var(--foreground);
+	}
+	& input[type="date"] {
+		appearance: none;
+	}
+	& .editor-actions,
+	& .editor-avatar {
+		display: flex;
+		align-items: end;
+		gap: 12px;
+	}
+	& .editor-avatar {
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	& .editor-avatar label {
+		margin-top: 24px;
+	}
+	& .editor-avatar .upload:focus-within:not(:has(:focus-visible)) {
+		outline: none;
+	}
+	& .editor-avatar .upload span:last-of-type {
+		padding: 0 12px;
+		display: flex;
+		align-items: center;
+		height: 36px;
+	}
+	& .editor-avatar > button {
+		margin-bottom: 22px;
+		background: color-mix(in oklab, var(--destructive) 10%, transparent);
+		padding: 0 12px;
+		height: 36px;
+	}
+	& .editor-actions button:not(:only-child) {
+		flex: 1;
+		min-width: 0;
+	}
+	& .editor-actions {
+		margin-top: 16px;
+	}
+	& .editor-actions button {
+		min-height: 36px;
+		border: 1px solid var(--border);
+	}
+	& .editor-actions .primary {
+		margin: 0 0 0 auto;
+		border-color: transparent;
+	}
+	& .editor-actions button:not(.primary) {
+		background: color-mix(in oklab, var(--muted) 60%, transparent);
+	}
+	& .editor-switch {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		border: 1px solid var(--border);
+		border-radius: 14px;
+		padding: 16px;
+		font-size: 16px;
+		line-height: 24px;
+		cursor: pointer;
+	}
+	&.editor-note-form .editor-switch {
+		border: none;
+		padding: 0;
+		font-size: 14px;
+		line-height: 14px;
+		align-items: end;
+	}
+	&.editor-reminder-form :is(label, .editor-actions) {
+		margin-top: 12px;
+	}
+	& > :is(small, h1) + label,
+	&.editor-reminder-form > :is(small, h1) + label {
+		margin-top: 24px;
+	}
+	& .editor-switch small {
+		display: block;
+		font-weight: 400;
+		line-height: 20px;
+		margin-top: 8px;
+		color: var(--muted-foreground);
+	}
+	& input[role="switch"] {
+		appearance: none;
+		cursor: pointer;
+		flex: none;
+		margin: 0;
+		width: 32px;
+		height: 18px;
+		border-radius: 99px;
+		padding: 1px;
+		background: var(--input);
+	}
+	& input[role="switch"]::after {
+		content: "";
+		display: block;
+		width: 16px;
+		height: 16px;
+		border-radius: 50%;
+		background: var(--background);
+		box-shadow: 0 1px 3px #0003;
+	}
+	& input[role="switch"]:checked {
+		background: var(--primary);
+	}
+	& input[role="switch"]:checked::after {
+		transform: translateX(14px);
+		background: var(--primary-foreground);
+	}
+	& .editor-picker > div {
+		overflow-y: auto;
+		max-height: 40dvh;
+	}
+	& .editor-picker {
+		margin-top: 24px;
+	}
+	& .editor-picker input {
+		margin: 0;
+		padding-right: 36px;
+	}
+	& .editor-picker label {
+		position: relative;
+	}
+	& .editor-picker label svg {
+		position: absolute;
+		right: 16px;
+		top: 50%;
+		transform: translateY(-50%);
+		pointer-events: none;
+	}
+	& .editor-picker svg {
+		width: 12px;
+		color: var(--muted-foreground);
+	}
+	& .editor-picker input::-webkit-search-cancel-button {
+		display: none;
+	}
+	& .editor-picker:has(label) {
+		padding-bottom: 12px;
+	}
+	& .editor-picker:has(label) > div {
+		margin-top: 6px;
+		padding: 4px;
+		border-radius: 14px;
+		border: 1px solid var(--border);
+	}
+	& .editor-picker:has([aria-expanded="false"]) > div {
+		display: none;
+	}
+	& .editor-picker:not(:has(label)) button {
+		height: 36px;
+		border: 1px solid var(--input);
+		background: color-mix(in oklab, var(--muted) 60%, transparent);
+		font-weight: 400;
+	}
+	& .editor-picker button {
+		display: flex;
+		width: 100%;
+		gap: 10px;
+		align-items: center;
+		text-align: left;
+		overflow-wrap: anywhere;
+	}
+	& .editor-picker svg {
+		margin-left: auto;
+	}
+	& .editor-picker .initial {
+		width: 24px;
+		height: 24px;
+	}
+	& .editor-images .upload {
+		margin-top: 8px;
+		gap: 8px;
+		justify-content: center;
+		padding: 10px;
+		border: 1px solid var(--border);
+		border-radius: 99px;
+		height: 36px;
+		background: color-mix(in oklab, var(--muted) 60%, transparent);
+	}
+	& .editor-images .upload:has(:disabled) {
+		opacity: 0.5;
+		cursor: default;
+	}
+	& .upload input[type="file"] {
+		inset: 0;
+		height: 100%;
+		margin: 0;
+	}
+	& .editor-thumbnails {
+		margin-top: 8px;
+		display: grid;
+		grid-template-columns: repeat(2, 1fr);
+		gap: 8px;
+	}
+	& .editor-thumbnails > div {
+		position: relative;
+		min-width: 0;
+	}
+	& .editor-thumbnails .initial {
+		width: 100%;
+		height: auto;
+		aspect-ratio: 16 / 9;
+		border-radius: 12px;
+	}
+	& .editor-thumbnails button {
+		position: absolute;
+		top: 4px;
+		right: 4px;
+		padding: 9px;
+		background: var(--background);
+	}
+	& .editor-note {
+		margin-top: 8px;
+		border: 1px solid var(--input);
+		border-radius: 14px;
+		background: color-mix(in oklab, var(--muted) 60%, transparent);
+		display: flex;
+		flex-direction: column;
+	}
+	& .editor-note textarea {
+		margin: 0;
+		border: none;
+		background: transparent;
+		min-height: 64px;
+		padding: 8px 12px;
+		outline: none;
+	}
+	& .editor-note:focus-within {
+		outline: 3px solid color-mix(in oklab, var(--ring) 40%, transparent);
+	}
+	@media (max-width: 767px) {
+		& textarea {
+			line-height: 24px;
+		}
+	}
+	& .editor-tools {
+		display: flex;
+		align-items: center;
+		padding: 4px 8px;
+		gap: 4px;
+		border-bottom: 1px solid var(--border);
+	}
+	& .editor-tools button {
+		display: grid;
+		place-items: center;
+		flex: 0 1 24px;
+		color: var(--muted-foreground);
+		height: 28px;
+		padding: 0;
+	}
+	& .editor-tools summary span,
+	& .empty-preview {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		white-space: nowrap;
+		& svg {
+			width: 14px;
+			height: 14px;
+		}
+	}
+	& details,
+	& .empty-preview {
+		margin-left: auto;
+	}
+	& .empty-preview {
+		font-size: 12px;
+		color: var(--muted-foreground);
+		opacity: 0.5;
+		padding: 0 8px;
+	}
+	& details:not([open]) summary span:last-child,
+	& details[open] summary span:first-child {
+		display: none;
+	}
+	& summary {
+		cursor: pointer;
+		padding: 8px;
+		font-size: 13px;
+		color: var(--muted-foreground);
+	}
+	& details[open] {
+		width: 100%;
+		min-width: 0;
+		padding: 4px;
+		overflow-wrap: anywhere;
+	}
+	& .editor-note:has(details[open]) :is(button, textarea) {
+		display: none;
+	}
+	@media (pointer: coarse) {
+		& #editor-title {
+			padding-top: 20px;
+		}
+		& .editor-avatar .upload span:last-of-type,
+		& .editor-avatar > button,
+		& input:not([type="file"], [type="checkbox"], [type="range"]),
+		& select,
+		& .editor-picker:not(:has(label)) button,
+		& .editor-images .upload {
+			height: 44px;
+		}
+		& .editor-avatar > button {
+			margin-bottom: 18px;
+		}
+		& .editor-tools button {
+			flex-basis: 44px;
+			height: 44px;
+		}
+		& .editor-note {
+			flex-direction: column-reverse;
+		}
+		& .editor-tools {
+			border-top: 1px solid var(--border);
+			border-bottom: none;
+		}
+		& .editor-actions button {
+			min-height: 44px;
+		}
+	}
+}

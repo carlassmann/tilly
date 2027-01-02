@@ -1,0 +1,333 @@
+{
+	"MinimalMarketingLayout": {
+		"title": "Tilly - Your Personal Relationship Assistant",
+		"description": "Stay connected with the people who matter most."
+	},
+	"Navbar": {
+		"locale": "en",
+		"logo": {
+			"text": "Tilly",
+			"href": "/en/"
+		},
+		"navigation": [
+			{
+				"name": "Features",
+				"href": "#features"
+			},
+			{
+				"name": "Experience",
+				"href": "#experience"
+			},
+			{
+				"name": "FAQ",
+				"href": "#faq"
+			},
+			{
+				"name": "Blog",
+				"href": "/en/blog"
+			}
+		],
+		"cta": {
+			"text": "Go to App",
+			"href": "/app"
+		},
+		"languages": [
+			{
+				"name": "English",
+				"href": "/en/"
+			},
+			{
+				"name": "Deutsch",
+				"href": "/de/"
+			}
+		]
+	},
+	"ProductDemo": {
+		"locale": "en",
+		"hero": {
+			"badge": {
+				"text": "Tilly is Open Source",
+				"href": "https://github.com/carlassmann/tilly",
+				"description": "Check out the Repo"
+			},
+			"title": "Never forget to follow up again",
+			"description": "Your friends tell you important things. Tilly helps you remember and follow up when it matters.",
+			"primaryCta": {
+				"text": "Start remembering",
+				"href": "/app"
+			},
+			"secondaryCta": {
+				"text": "Learn more",
+				"href": "#tour"
+			}
+		},
+		"title": "See Tilly in action",
+		"end": {
+			"title": "Your turn",
+			"body": "The phone is the real app. Click through it as long as you like, or start Tilly with your own friends.",
+			"touchBody": "Tap the phone to try the real app, or start with your own friends.",
+			"app": {
+				"text": "Start remembering",
+				"href": "/app"
+			},
+			"syntwin": "Ask my Syntwin about Tilly"
+		},
+		"scenes": [
+			{
+				"id": "intro",
+				"title": "Never forget to follow up again",
+				"body": "Your friends tell you important things. Tilly helps you remember and follow up when it matters."
+			},
+			{
+				"id": "log",
+				"title": "Write down what friends tell you",
+				"body": "Sarah mentions her job interview over coffee. Note it in a few words, right on her page."
+			},
+			{
+				"id": "remind",
+				"title": "Get reminded to follow up",
+				"body": "Add a reminder and Tilly nudges you on the day, so you remember to ask how it went."
+			},
+			{
+				"id": "talk",
+				"title": "Or just tell Tilly",
+				"body": "After dinner, say what you heard. Tilly Agent finds the right people, adds the notes and suggests reminders."
+			},
+			{
+				"id": "catchup",
+				"title": "Catch up before you meet",
+				"body": "Ask about a friend and get what matters, plus a few things to ask."
+			},
+			{
+				"id": "today",
+				"title": "Be the friend who remembers",
+				"body": "Every day, see who to check in with."
+			}
+		]
+	},
+	"ContentWithTestimonial": {
+		"title": "Here's the problem.",
+		"testimonial": {
+			"quote": "I needed this. So I built it.",
+			"author": {
+				"name": "Carl Assmann",
+				"title": "The guy who wrote Tilly",
+				"avatar": "/images/avatars/carl.webp"
+			}
+		}
+	},
+	"FeatureGridOffset": {
+		"title": "Situations where Tilly helps",
+		"subtitle": "Real problems Tilly solves",
+		"problems": [
+			{
+				"name": "Forget to reach out",
+				"description": "Life gets busy and important people slip your mind"
+			},
+			{
+				"name": "Can't scroll up real conversations",
+				"description": "Real conversations are outside your whatsapp chat history"
+			},
+			{
+				"name": "Notes and todo apps feel like work",
+				"description": "Friendship shouldn't feel like a chore"
+			},
+			{
+				"name": "Social media is noisy and distracting",
+				"description": "Friends deserve their own space, free of work and distractions"
+			}
+		]
+	},
+	"FeatureGridCentered": {
+		"title": "Simple by design",
+		"description": "Everything you need to be a better friend. Nothing you don't.",
+		"features": [
+			{
+				"name": "People & Notes",
+				"description": "Store what matters about each person - birthdays, interests, life updates, meaningful moments, and photos",
+				"icon": "PersonHearts"
+			},
+			{
+				"name": "Reminders",
+				"description": "Gentle nudges to reach out at the right time, so you never miss important moments",
+				"icon": "Bell"
+			},
+			{
+				"name": "Push Notifications",
+				"description": "Never miss a birthday or important reminder with timely notifications on all your devices",
+				"icon": "PhoneFill"
+			},
+			{
+				"name": "Tilly Agent (Plus Tier)",
+				"description": "Agentic AI assistant that autonomously organizes your thoughts and takes action to help you connect",
+				"icon": "Chat"
+			},
+			{
+				"name": "Complete Data Control",
+				"description": "Client-side encrypted sync with securely managed keys for notifications and Tilly Assistant. Export your data anytime. No vendor lock-in ever.",
+				"icon": "Download"
+			},
+			{
+				"name": "Works Everywhere",
+				"description": "Instant sync across all your devices. Full functionality works offline when needed.",
+				"icon": "CloudCheck"
+			}
+		]
+	},
+	"Testimonials": {
+		"title": "What Users Say",
+		"subtitle": "People love Tilly for various reasons",
+		"testimonials": [
+			{
+				"quote": "Today I learned my design peer's favorite color. Thought about how to remember it ...Tilly! That's when it clicked - the app really comes in handy for collecting small but important details"
+			},
+			{
+				"quote": "I didn't know I was missing something like this. Now I know I could have used exactly this for a very long time."
+			},
+			{
+				"quote": "Does exactly what it should and is fast. The chat works surprisingly well."
+			},
+			{
+				"quote": "This is a cheat code for being a better friend!"
+			}
+		]
+	},
+	"Pricing": {
+		"title": "Choose Your Experience",
+		"subtitle": "Free or Plus - simple pricing for everyone.",
+		"tiers": [
+			{
+				"name": "Free",
+				"id": "tier-free",
+				"href": "/app",
+				"priceMonthly": "Free",
+				"priceSuffix": null,
+				"description": "Free requires a sign in for sync and push notifications",
+				"features": [
+					"Unlimited people, notes and reminders",
+					"Push notifications",
+					"Sync to the cloud",
+					"Sync between devices",
+					"Import and export data"
+				],
+				"featured": false,
+				"ctaText": "Sign Up Free"
+			},
+			{
+				"name": "Plus",
+				"id": "tier-plus",
+				"href": "/app",
+				"priceMonthly": "$6",
+				"priceSuffix": "/month",
+				"description": "AI agent for ultimate convenience - 30-day free trial",
+				"features": [
+					"Everything in Free",
+					"Add images to notes",
+					"Shared people",
+					"Tilly Agent",
+					"Natural language input",
+					"Automated note organization",
+					"Smart follow-up reminders",
+					"Support sustainable development"
+				],
+				"featured": true,
+				"ctaText": "Upgrade to Plus"
+			}
+		]
+	},
+	"FAQ": {
+		"title": "Frequently Asked Questions",
+		"faqs": [
+			{
+				"question": "How is this different from my contacts app, todos or notes?",
+				"answer": "Your contacts show phone numbers. Your todos and notes get buried. Tilly gives relationships their own space."
+			},
+			{
+				"question": "Will Tilly automatically sync with my contacts or social media?",
+				"answer": "No. Tilly only contains what you add yourself. No automatic imports. This way, Tilly only contains what you found important enough to add yourself."
+			},
+			{
+				"question": "What if I forget to use it?",
+				"answer": "Pick it up when you remember. Add what's on your mind. The habit builds naturally."
+			},
+			{
+				"question": "Is my data private?",
+				"answer": "Tilly encrypts your data in the browser before it syncs with Jazz. Encryption keys live with the auth provider so the Tilly server can send push notifications and power Tilly Assistant. When you use Tilly Chat, the conversation you provide is shared with the AI provider. Tilly is open source (MIT License) and you can export your data anytime."
+			},
+			{
+				"question": "Doesn't this feel artificial?",
+				"answer": "No more than scrolling up in WhatsApp. Tilly works for phone calls and dinners too."
+			},
+			{
+				"question": "Why pay for AI when there are free AI apps?",
+				"answer": "Free AI apps don't remember and don't remind you to reach out. Tilly Agent has full access to your relationship history. Plus, AI costs money and i want to make Tilly sustainable so I can continue working on it. Try it free for 30 days!"
+			}
+		]
+	},
+	"CTA": {
+		"title": "Ready to remember what matters?",
+		"primaryCta": {
+			"text": "Try Tilly free",
+			"href": "/app"
+		}
+	},
+	"Footer": {
+		"navigation": {
+			"main": [
+				{
+					"name": "Features",
+					"href": "#features"
+				},
+				{
+					"name": "Experience",
+					"href": "#experience"
+				},
+				{
+					"name": "FAQ",
+					"href": "#faq"
+				},
+				{
+					"name": "Blog",
+					"href": "/en/blog"
+				},
+				{
+					"name": "Imprint",
+					"href": "/en/imprint"
+				},
+				{
+					"name": "Privacy",
+					"href": "/en/privacy"
+				}
+			],
+			"social": [
+				{
+					"name": "Twitter",
+					"href": "https://x.com/carlassmann",
+					"icon": "Twitter"
+				},
+				{
+					"name": "GitHub",
+					"href": "https://github.com/carlassmann/tilly",
+					"icon": "Github"
+				}
+			],
+			"languages": [
+				{
+					"name": "English",
+					"href": "/en/"
+				},
+				{
+					"name": "Deutsch",
+					"href": "/de/"
+				}
+			]
+		},
+		"company": {
+			"name": "Tilly"
+		}
+	},
+	"story": [
+		"Your friend mentions their job interview. You care deeply. But weeks pass, and you realize you never asked how it went.",
+		"With Tilly, you log it once and get reminded to check in."
+	]
+}

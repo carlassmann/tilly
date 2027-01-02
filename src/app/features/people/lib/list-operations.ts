@@ -52,15 +52,13 @@ async function addTagToNewlySelectedPeople({
 	allPeople: PersonEntry[]
 	me: Loaded<typeof UserAccount>
 }) {
-	let newlySelected = [...selectedPeople].filter(
-		id => !initialSelectedPeople.has(id),
-	)
-
-	for (let personId of newlySelected) {
-		let person = allPeople.find(p => p.$jazz.id === personId)
-		if (!person) continue
-
-		let withoutOldTag = removeHashtagFromSummary(person.summary, oldTag)
+	for (let person of allPeople) {
+		let personId = person.$jazz.id
+		if (!selectedPeople.has(personId) || initialSelectedPeople.has(personId))
+			continue
+		let withoutOldTag = oldTag
+			? removeHashtagFromSummary(person.summary, oldTag)
+			: person.summary
 		let newSummary = addHashtagToSummary(withoutOldTag, newTag)
 
 		await updatePerson(me, { personId, summary: newSummary })
@@ -96,12 +94,16 @@ function removeHashtagFromSummary(
 	summary: string | undefined,
 	hashtag: string,
 ): string {
-	if (!summary) return ""
+	if (!summary || !hashtag) return summary ?? ""
 	let escaped = hashtag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-	return summary
-		.replace(new RegExp(`${escaped}(?=\\s|$)`, "gi"), "")
-		.replace(/\s+/g, " ")
-		.trim()
+	// Only tidy spaces bordering a removed tag, never the rest of the journal.
+	return summary.replace(
+		new RegExp(
+			`(^|[ \\t]+)${escaped}(?![a-z0-9_])(?:[ \\t]+${escaped}(?![a-z0-9_]))*([ \\t]*)`,
+			"gim",
+		),
+		(_, before, after) => (before && after ? " " : ""),
+	)
 }
 
 function addHashtagToSummary(
@@ -117,7 +119,10 @@ function replaceHashtagInSummary(
 	oldTag: string,
 	newTag: string,
 ): string {
-	if (!summary) return ""
+	if (!summary || !oldTag) return summary ?? ""
 	let escaped = oldTag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-	return summary.replace(new RegExp(`${escaped}(?=\\s|$)`, "gi"), newTag).trim()
+	return summary.replace(
+		new RegExp(`(?<!\\S)${escaped}(?![a-z0-9_])`, "gi"),
+		newTag,
+	)
 }

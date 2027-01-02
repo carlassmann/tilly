@@ -1,4 +1,4 @@
-import { z } from "zod"
+import { Schema as S } from "effect"
 import { Person, Reminder } from "#shared/schema/user"
 import {
 	defineTool,
@@ -9,37 +9,39 @@ import {
 
 export { createReminder, createAddReminderTool, reminderCurrent }
 
-let repeatSchema = z.object({
-	interval: z.number().min(1),
-	unit: z.enum(["day", "week", "month", "year"]),
+let repeatSchema = S.Struct({
+	interval: S.Finite.check(S.isGreaterThanOrEqualTo(1)),
+	unit: S.Literals(["day", "week", "month", "year"]),
 })
 
-let reminderCurrent = z.object({
-	reminderId: z.string(),
-	personId: z.string(),
-	text: z.string(),
-	dueAtDate: z.string(),
-	repeat: repeatSchema.optional(),
-	done: z.boolean(),
-	createdAt: z.string(),
-	updatedAt: z.string(),
-	deletedAt: z.string().optional(),
+let reminderCurrent = S.Struct({
+	reminderId: S.String,
+	personId: S.String,
+	text: S.String,
+	dueAtDate: S.String,
+	repeat: S.optional(repeatSchema),
+	done: S.Boolean,
+	createdAt: S.String,
+	updatedAt: S.String,
+	deletedAt: S.optional(S.String),
 })
 
-type ReminderCurrent = z.infer<typeof reminderCurrent>
+type ReminderCurrent = typeof reminderCurrent.Type
 
-let createReminderInput = z.object({
-	personId: z.string().describe("The person's ID"),
-	text: z.string().describe("The reminder text"),
-	dueAtDate: z
-		.string()
-		.describe("Due date as a date string (e.g., '2025-07-18')"),
-	repeat: repeatSchema.optional().describe("Optional repeat configuration"),
+let createReminderInput = S.Struct({
+	personId: S.String.annotate({ description: "The person's ID" }),
+	text: S.String.annotate({ description: "The reminder text" }),
+	dueAtDate: S.String.annotate({
+		description: "Due date as a date string (e.g., '2025-07-18')",
+	}),
+	repeat: S.optional(repeatSchema).annotate({
+		description: "Optional repeat configuration",
+	}),
 })
 
 async function createReminder(
 	worker: Worker,
-	input: z.infer<typeof createReminderInput>,
+	input: typeof createReminderInput.Type,
 ): Promise<Created<ReminderCurrent>> {
 	let person = await Person.load(input.personId, {
 		resolve: { reminders: { $each: true } },
@@ -83,7 +85,7 @@ let errors = {
 	PERSON_NOT_FOUND: "person not found",
 } as const
 
-let createAddReminderTool = defineTool({
+let createAddReminderTool = defineTool("addReminder", {
 	description: "Add a reminder for a person using their ID",
 	input: createReminderInput,
 	output: createdSchema(reminderCurrent),

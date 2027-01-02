@@ -1,8 +1,10 @@
 # Operations Pattern
 
-Centralized CRUD operations in `operations.ts` files.
+The app and the assistant share the CRUD functions in `src/shared/tools`. The Effect UI command handler calls them through `src/app/client/jazz.ts`. Jazz publishes the updated records through the account subscription.
 
-## Structure
+Server operations in `src/server/features/*/operations` return effects. Define expected failures in `src/server/lib/errors.ts` and map them to HTTP responses at the route boundary. The Cloudflare cron trigger and the HTTP delivery route both call the same push delivery effect.
+
+## Shared tools
 
 - Return `{ current, previous, _ref }` for undo support
 - Pair with `undo*Operation()` functions

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { bootApp, skipTourIfShown, gotoPeople } from "./setup-helpers"
+import { testIds } from "../src/shared/lib/test-ids"
 import {
 	createPerson,
 	deletePerson,
@@ -38,10 +39,55 @@ test("person CRUD: create → read → update → delete → restore", async ({
 	expect(reread.name).toBe(newName)
 
 	await deletePerson(page, { personId: created.id })
+	await expect(page.locator("[data-person-status=active]")).toHaveCount(0)
+	await page.getByRole("button", { name: "Undo" }).click()
+	await expect(page.getByRole("link", { name: newName }).first()).toBeVisible()
 	await gotoPeople(page)
-	let afterDelete = await listPeople(page)
-	let foundActive = afterDelete.items.find(
-		p => p.id === created.id && p.status === "active",
+	await expect(
+		page.locator(`[data-person-id="${created.id}"]`),
+	).toHaveAttribute("data-person-status", "active")
+})
+
+test("person actions, list membership, edit Undo and trash restore", async ({
+	page,
+}) => {
+	await page.goto("/app/people")
+	const { id } = await createPerson(page, {
+		name: "Jo",
+		summary: "Designer #travel",
+	})
+	const actions = page.getByTestId(testIds.person.actionsTrigger)
+	const dialog = page.getByRole("dialog")
+	const dismiss = async () => {
+		// Jazz updates the visible summary before confirming local storage.
+		await expect(dialog.getByRole("button", { name: "Close" })).toBeEnabled()
+		await page.keyboard.press("Escape")
+		await expect(dialog).toHaveCount(0)
+	}
+	const choose = async (name: string) =>
+		dialog.getByRole("button", { name, exact: true }).click()
+	await actions.click()
+	await choose("Share")
+	await expect(dialog.getByRole("button", { name: "Sign In" })).toBeVisible()
+	await dismiss()
+	await actions.click()
+	await choose("Manage Lists")
+	await choose("Remove")
+	await expect(page.getByTestId(testIds.person.detailSummary)).toHaveText(
+		"Designer",
 	)
-	expect(foundActive).toBeUndefined()
+	await dismiss()
+	await updatePerson(page, { personId: id, name: "Jo Updated" })
+	await page.getByRole("button", { name: "Undo" }).click()
+	await expect(page.getByTestId(testIds.person.detailName)).toHaveText("Jo")
+	await expect(page.getByText("Saved", { exact: true })).toBeVisible()
+	await deletePerson(page, { personId: id })
+	await page.locator('summary[aria-label="Lists"]').click()
+	await page.getByRole("menuitemradio", { name: "Deleted" }).click()
+	await page.keyboard.press("Escape")
+	await page.getByTestId(testIds.person.listItem).click()
+	await expect(dialog).toHaveAccessibleName("Restore Jo")
+	await page.getByTestId(testIds.person.restoreButton).click()
+	await expect(dialog).toHaveCount(0)
+	await expect(page.getByText("Person restored", { exact: true })).toBeVisible()
 })

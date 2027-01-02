@@ -1,6 +1,6 @@
-import { PUBLIC_VAPID_KEY } from "astro:env/client"
-import { VAPID_PRIVATE_KEY } from "astro:env/server"
-import { Result } from "better-result"
+import { PUBLIC_VAPID_KEY } from "#shared/public-env"
+import { VAPID_PRIVATE_KEY } from "#server/env"
+import { Effect } from "effect"
 import { sendNotification, setVapidDetails } from "web-push"
 import { SendFailed } from "#server/lib/errors"
 
@@ -29,11 +29,11 @@ type NotificationPayload = {
 	isTest?: boolean
 }
 
-async function sendNotificationToDevice(
+function sendNotificationToDevice(
 	device: PushDevice,
 	payload: NotificationPayload,
-): Promise<Result<void, SendFailed>> {
-	return Result.tryPromise({
+): Effect.Effect<void, SendFailed> {
+	return Effect.tryPromise({
 		try: () =>
 			sendNotification(
 				{
@@ -57,5 +57,5 @@ async function sendNotificationToDevice(
 				shouldRemove,
 			})
 		},
-	}).then(r => r.map(() => undefined))
+	}).pipe(Effect.asVoid)
 }

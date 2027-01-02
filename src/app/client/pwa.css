@@ -1,0 +1,202 @@
+.tilly .pwa {
+	& .pwa-hint,
+	& .pwa-settings[hidden],
+	& [hidden] {
+		display: none;
+	}
+	& .pwa-settings .update-result:not(:empty),
+	& .pwa-ready,
+	& .pwa-hint {
+		position: fixed;
+		z-index: 4;
+		inset: auto 24px 24px auto;
+		width: min(356px, calc(100vw - 32px));
+		background: var(--card);
+		border: 1px solid var(--border);
+		box-shadow: var(--shadow);
+		border-radius: 10px;
+		padding: 16px;
+		font: 13px/20px system-ui;
+		@media (max-width: 767px) {
+			right: 16px;
+			bottom: calc(90px + env(safe-area-inset-bottom));
+		}
+	}
+	& .pwa-ready,
+	& .update-result {
+		pointer-events: none;
+	}
+	& .update-result:empty {
+		display: none;
+	}
+	& .pwa-offline,
+	& .pwa-update {
+		margin-bottom: 1rem;
+		padding: 0.65rem 1rem;
+		background: var(--muted);
+		border-radius: 1rem;
+		font-size: 0.875rem;
+	}
+	&:has(+ nav + .settings) .pwa-offline {
+		position: fixed;
+		top: 16px;
+		right: 16px;
+		z-index: 4;
+		max-width: min(356px, calc(100vw - 32px));
+		box-shadow: var(--shadow);
+	}
+	& .pwa-offline summary {
+		cursor: pointer;
+		font-weight: 600;
+	}
+	& .pwa-offline small {
+		margin-block: 0.5rem;
+	}
+	& .pwa-settings > button {
+		place-self: start;
+	}
+	& .pwa-update:not([hidden]) {
+		display: flex;
+	}
+	@media (pointer: coarse) and (display-mode: browser) {
+		& .pwa-hint.shown:not([hidden]) {
+			display: flex;
+			gap: 12px 8px;
+			& > div {
+				width: 100%;
+			}
+			& > div small {
+				color: var(--muted-foreground);
+			}
+			& > button {
+				min-height: 44px;
+			}
+		}
+	}
+	& .pwa-update,
+	& .pwa-hint {
+		align-items: center;
+		justify-content: end;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+		& small {
+			flex: 1 1 10rem;
+			color: var(--foreground);
+		}
+	}
+	& .pwa-settings .pwa-caption {
+		font: 400 12px/16px Geist;
+		margin-top: 8px;
+	}
+}
+.tilly:has(
+		.local-storage,
+		.toast,
+		.sheet,
+		input:focus,
+		textarea:focus,
+		dialog:not(.pwa-guide)[open]
+	)
+	.pwa
+	:is(.pwa-hint.shown:not([hidden]), .pwa-ready) {
+	display: none;
+}
+body:has(.settings-dialog[open]) {
+	overflow: hidden;
+}
+.tilly dialog.settings-dialog[open] {
+	position: fixed;
+	inset: 24px 0 auto;
+	margin: 0 auto;
+	width: min(448px, 100vw);
+	max-width: 100%;
+	max-height: calc(100dvh - 48px);
+	padding: 24px;
+	border: 0;
+	border-radius: 26px;
+	background: var(--card);
+	color: var(--foreground);
+	font: 400 14px/20px Geist;
+	box-shadow: var(--shadow);
+	&::backdrop {
+		background: rgb(0 0 0 / 80%);
+		backdrop-filter: blur(4px);
+	}
+	& h2 {
+		font: 500 16px/16px Geist;
+		margin-bottom: 24px;
+	}
+	& button.dialog-close {
+		position: absolute;
+		top: 12px;
+		right: 12px;
+		border: 0;
+		background: none;
+		color: inherit;
+		padding: 12px;
+	}
+	& input:focus {
+		outline: 3px solid color-mix(in srgb, var(--ring) 50%, transparent);
+	}
+	&.pwa-guide {
+		& h2 {
+			margin-bottom: 8px;
+		}
+		& > div {
+			margin-top: 24px;
+			color: var(--muted-foreground);
+		}
+		& strong {
+			display: block;
+			margin: 12px 0 0;
+			color: var(--foreground);
+			font: 500 14px/20px Geist;
+		}
+		& .pwa-direct button {
+			margin-top: 12px;
+			width: 100%;
+		}
+		& .pwa-footer {
+			text-align: right;
+		}
+		& .pwa-footer button {
+			background: var(--muted);
+			border-color: transparent;
+			color: var(--foreground);
+		}
+		& ol {
+			padding-left: 16px;
+			margin-block: 12px;
+			list-style: decimal;
+		}
+		& li + li {
+			margin-top: 8px;
+		}
+	}
+	@media (max-width: 767px) {
+		inset: auto 0 0;
+		border-radius: 26px 26px 0 0;
+		width: 100%;
+		padding: 44px 16px calc(16px + env(safe-area-inset-bottom));
+		&::before {
+			content: "";
+			position: absolute;
+			top: 12px;
+			left: calc(50% - 20px);
+			width: 40px;
+			height: 6px;
+			border-radius: 4px;
+			background: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
+		}
+		& button.dialog-close {
+			top: 16px;
+			right: 18px;
+		}
+		& .pwa-footer button {
+			width: 100%;
+		}
+		& .pwa-manual {
+			font: 400 16px/24px Geist;
+		}
+	}
+}

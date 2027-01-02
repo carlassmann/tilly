@@ -1,4 +1,4 @@
-import { z } from "zod"
+import { Schema as S } from "effect"
 import { co } from "jazz-tools"
 import { createImage } from "jazz-tools/media"
 import { Note, Person } from "#shared/schema/user"
@@ -12,29 +12,27 @@ import { noteCurrent } from "#shared/tools/note-create"
 
 export { updateNote, createEditNoteTool, createDeleteNoteTool }
 
-type NoteCurrent = z.infer<typeof noteCurrent>
+type NoteCurrent = typeof noteCurrent.Type
 
-let editNoteInput = z.object({
-	personId: z.string().describe("The person's ID who owns the note"),
-	noteId: z.string().describe("The note's ID"),
-	title: z.string().optional().describe("Updated title"),
-	content: z
-		.string()
-		.optional()
-		.describe("The updated note content. Supports markdown formatting."),
-	pinned: z
-		.boolean()
-		.optional()
-		.describe(
+let editNoteInput = S.Struct({
+	personId: S.String.annotate({
+		description: "The person's ID who owns the note",
+	}),
+	noteId: S.String.annotate({ description: "The note's ID" }),
+	title: S.optional(S.String).annotate({ description: "Updated title" }),
+	content: S.optional(S.String).annotate({
+		description: "The updated note content. Supports markdown formatting.",
+	}),
+	pinned: S.optional(S.Boolean).annotate({
+		description:
 			"Whether the note should be pinned. Pinned notes appear at the top of the note list.",
-		),
-	createdAt: z
-		.string()
-		.optional()
-		.describe("Updated creation date (date string)"),
+	}),
+	createdAt: S.optional(S.String).annotate({
+		description: "Updated creation date (date string)",
+	}),
 })
 
-type UpdateNoteInput = z.infer<typeof editNoteInput> & {
+type UpdateNoteInput = typeof editNoteInput.Type & {
 	deletedAt?: Date | string | undefined
 	imageFiles?: File[]
 	removedImageIds?: string[]
@@ -181,19 +179,21 @@ let errors = {
 	NOTE_NOT_FOUND: "note not found",
 } as const
 
-let createEditNoteTool = defineTool({
+let createEditNoteTool = defineTool("editNote", {
 	description: "Edit a note by ID",
 	input: editNoteInput,
 	output: updatedSchema(noteCurrent),
 	serverOp: updateNote,
 })
 
-let deleteNoteInput = z.object({
-	personId: z.string().describe("The person's ID who owns the note"),
-	noteId: z.string().describe("The note's ID"),
+let deleteNoteInput = S.Struct({
+	personId: S.String.annotate({
+		description: "The person's ID who owns the note",
+	}),
+	noteId: S.String.annotate({ description: "The note's ID" }),
 })
 
-let createDeleteNoteTool = defineTool({
+let createDeleteNoteTool = defineTool("deleteNote", {
 	description: "Delete a note by ID",
 	input: deleteNoteInput,
 	output: updatedSchema(noteCurrent),

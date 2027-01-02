@@ -2,7 +2,7 @@
 
 # Tilly
 
-Tilly is an open-source relationship journal that helps you stay connected with the people who matter most. Built as a React PWA with client-side sync, offline-first design, realtime collaboration, and optional agentic (and actually useful) AI assistance.
+Tilly is an open-source relationship journal. Keep notes, set reminders and share a person's timeline with someone you trust. Jazz saves changes locally and syncs them across devices when you sign in.
 
 **Try it live:** [tilly.social](https://tilly.social)
 
@@ -28,6 +28,8 @@ Your friend mentions their job interview. You care deeply. But weeks pass, and y
 There are other apps already. Tilly is my take on simplicity and joy of use. And the AI assistant makes it easy to keep going.
 
 ## Quick Start
+
+Use Bun 1.5.0 (pinned in `mise.toml` and CI).
 
 ```bash
 git clone https://github.com/ccssmnn/tilly.git
@@ -55,16 +57,17 @@ The setup script (`bun scripts/setup.ts`) auto-generates most credentials and pr
 
 ## Architecture
 
-Tilly is a **React PWA** built with:
+The app runs at `/app`. The phone demo on the website mounts the same views with an in-memory Jazz account.
 
-- **App**: React + TanStack Router + Shadcn/ui + Tailwind CSS
-- **API Endpoints**: Astro serving marketing pages + Hono API routes
+- **App**: Effect UI. `src/app/client/main.ts` mounts the component. `model.ts` defines its messages and state transitions. `runtime.ts` connects commands and subscriptions to Jazz, Clerk and the browser.
+- **API**: The Worker and local Vite server share the Effect HTTP handler in `src/server/main.ts`.
+- **Website**: Effect UI renders the English and German pages at build time. `src/www/site.ts` reads the blog and legal pages with Effect's Markdown parser.
 - **Database**: [Jazz](https://jazz.tools) - Client-side encrypted, distributed, offline-first, collaborative (keys managed via Clerk for multi-device use)
 - **Auth**: Clerk
-- **AI**: AI SDK with Cloudflare Workers AI
+- **AI**: Effect AI with Cloudflare Workers AI
 - **Deployment**: Cloudflare Workers
 
-**Key Design**: Single Astro dev server hosts marketing site, PWA, and API routes together.
+See [Dependencies](docs/dependencies.md) for the reasons behind each package. `bun check` flags undocumented additions.
 
 ## Data & Privacy
 
@@ -72,7 +75,7 @@ Tilly is a **React PWA** built with:
 
 **Offline-First**: All data syncs through Jazz and works offline. AI assistant is the only feature requiring an active internet connection and shares the conversation you send with the AI provider.
 
-**Data Control**: Full JSON export/import. No vendor lock-in. Move from or to your own hosted version anytime.
+**Backups**: Settings exports contacts, photos, notes and reminders to a `.tilly.json` file. Import adds copies to your existing contacts. Importing the same file twice creates duplicates.
 
 ## Development
 
@@ -80,7 +83,8 @@ Tilly is a **React PWA** built with:
 bunx jazz-run sync   # Start local sync server (keep running)
 bun dev              # Start dev server (in another terminal)
 bun run build        # Build for production (Cloudflare)
-bun check            # TypeScript compilation check
+bun run check        # Types, formatting, lint and dependencies
+bun test             # Unit and integration tests
 ```
 
 ## Self-Hosting
@@ -95,14 +99,12 @@ Deploy to Cloudflare Workers with your own:
 1. In `cloudflare.config.ts`, replace `accountId`, `name` and `domains` with your
    own. `src/server/cloudflare.ts` redirects `tilly.social` to `www`; adapt or
    remove that redirect.
-2. Set the `PUBLIC_*` variables from `astro.config.ts` in the build environment.
+2. Set the `PUBLIC_*` variables from `src/shared/public-env.ts` in the build environment. Set `PUBLIC_SITE_URL` to your public origin for canonical and social links. `PUBLIC_PLAUSIBLE_DOMAIN` is optional.
 3. Add every `bindings.secret()` from `cloudflare.config.ts` as a Worker secret.
 4. Run `bun run build`, then `bunx cf deploy --prebuilt`.
 
-`bun run build:node` builds a standalone Node server instead. There you need
-`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` for the assistant, and an
-hourly job that calls `/api/push/deliver-notifications` with
-`Authorization: Bearer <CRON_SECRET>` for reminders.
+Local Vite development uses `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN`
+for the assistant. The deployed Worker uses the AI binding.
 
 ## Contributing
 
@@ -114,8 +116,8 @@ Report suspected vulnerabilities privately by emailing [assmann@hey.com](mailto:
 
 ## Cloudflare hosting
 
-`bun run build` uses the Cloudflare adapter; `bun dev` and `bun run build:node`
-use the Node adapter. `cloudflare.config.ts` holds the Worker's name, domains,
+`bun run build` uses Cloudflare's Vite plugin. `bun run preview` serves the
+result locally. `cloudflare.config.ts` holds the Worker's name, domains,
 bindings and hourly cron trigger. `bun run deploy:cloudflare` builds and deploys
 it to production.
 
@@ -124,7 +126,7 @@ to one request and stay open until streaming chat ends or is cancelled. Server
 credentials stay in Worker secrets; public build settings come from the existing
 production environment. Do not commit environment files.
 
-The scheduled handler invokes the existing authenticated notification route.
+The hourly trigger runs the same delivery effect as the bearer-protected notification endpoint.
 The apex redirects to `www` with HTTP 307, preserving paths and queries. Keep the
 wildcard and Clerk DNS records unchanged.
 
@@ -132,6 +134,8 @@ GitHub `main` builds automatically in Cloudflare with the build command
 `bun run build:cloudflare` and the deploy command `bunx cf deploy --prebuilt`.
 
 written with gpt-6.1-sol in Codex (T3 Code)
+
+Effect rewrite written with GPT-6.3 Astra in OpenCode.
 
 ## License
 
