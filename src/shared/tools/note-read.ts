@@ -1,47 +1,45 @@
-import { z } from "zod"
+import { Schema as S } from "effect"
 import { co } from "jazz-tools"
 import { Person, Note, isDeleted } from "#shared/schema/user"
 import { defineTool, type Worker } from "#shared/tools/define-tool"
 
 export { listNotes, createListNotesTool }
 
-let noteSummary = z.object({
-	id: z.string(),
-	title: z.string(),
-	content: z.string(),
-	pinned: z.boolean(),
-	deleted: z.boolean(),
-	createdAt: z.string(),
-	updatedAt: z.string(),
-	deletedAt: z.string().optional(),
-	person: z.object({
-		id: z.string(),
-		name: z.string(),
+let noteSummary = S.Struct({
+	id: S.String,
+	title: S.String,
+	content: S.String,
+	pinned: S.Boolean,
+	deleted: S.Boolean,
+	createdAt: S.String,
+	updatedAt: S.String,
+	deletedAt: S.optional(S.String),
+	person: S.Struct({
+		id: S.String,
+		name: S.String,
 	}),
 })
 
-let listNotesOutput = z.object({
-	operation: z.literal("list"),
-	notes: z.array(noteSummary),
-	totalCount: z.number(),
-	filteredCount: z.number(),
-	searchQuery: z.string().optional(),
+let listNotesOutput = S.Struct({
+	operation: S.Literal("list"),
+	notes: S.Array(noteSummary),
+	totalCount: S.Finite,
+	filteredCount: S.Finite,
+	searchQuery: S.optional(S.String),
 })
 
-let listNotesInput = z.object({
-	searchQuery: z
-		.string()
-		.optional()
-		.describe(
+let listNotesInput = S.Struct({
+	searchQuery: S.optional(S.String).annotate({
+		description:
 			"Optional query to filter notes by content, title, or person name",
-		),
-	includeDeleted: z.boolean().optional(),
+	}),
+	includeDeleted: S.optional(S.Boolean),
 })
 
 async function listNotes(
 	worker: Worker,
-	input: z.infer<typeof listNotesInput>,
-): Promise<z.infer<typeof listNotesOutput>> {
+	input: typeof listNotesInput.Type,
+): Promise<typeof listNotesOutput.Type> {
 	let user = await worker.$jazz.ensureLoaded({
 		resolve: {
 			root: {
@@ -144,7 +142,7 @@ async function listNotes(
 	}
 }
 
-let createListNotesTool = defineTool({
+let createListNotesTool = defineTool("listNotes", {
 	description:
 		"List notes across all people with optional search on note content, titles, and person names. Note content supports markdown formatting.",
 	input: listNotesInput,

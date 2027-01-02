@@ -1,5 +1,3 @@
-import { createIntl } from "@ccssmnn/intl"
-import { messagesEn, messagesDe } from "#shared/intl/messages"
 import {
 	baseServerMessages,
 	deServerMessages,
@@ -14,15 +12,9 @@ export {
 }
 
 function getIntl(worker: { root: { language?: string } }) {
-	let userLanguage = worker.root.language || "en"
-
-	if (userLanguage === "de") {
-		return createIntl(messagesDe, "de")
-	} else {
-		return createIntl(messagesEn, "en")
-	}
+	const messages = getLocalizedMessages(worker)
+	return (key: keyof typeof messages) => messages[key]
 }
-
 function getLocalizedMessages(worker: { root: { language?: string } }) {
 	let userLanguage = worker.root.language || "en"
 	return userLanguage === "de" ? deServerMessages : baseServerMessages
@@ -47,10 +39,7 @@ function createTestPayload(
 	language: string | undefined,
 	userId: string,
 ): NotificationPayload {
-	let t =
-		language === "de"
-			? createIntl(messagesDe, "de")
-			: createIntl(messagesEn, "en")
+	let t = getIntl({ root: { language } })
 	return {
 		title: t("server.push.test-title"),
 		body: t("server.push.test-body"),

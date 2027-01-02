@@ -1,4 +1,4 @@
-#!/usr/bin/env tsx
+#!/usr/bin/env bun
 
 import { UsageTracking } from "../src/shared/schema/user"
 import { createClerkClient } from "@clerk/backend"
@@ -170,5 +170,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 }
 
 // Usage:
-// tsx scripts/reset-usage.ts                    # Reset all users
-// tsx scripts/reset-usage.ts <usageTrackingId> # Reset specific user
+// bun scripts/reset-usage.ts                    # Reset all users
+// bun scripts/reset-usage.ts <usageTrackingId> # Reset specific user

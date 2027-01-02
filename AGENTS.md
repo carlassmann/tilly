@@ -1,6 +1,6 @@
 # Tilly
 
-Local-first PWA for personal CRM, built with Jazz and AI SDK.
+Local-first personal CRM built with Jazz, Effect UI, Effect AI, Vite and Cloudflare Workers.
 
 ## Essentials
 

@@ -1,11 +1,10 @@
-import { PUBLIC_VAPID_KEY } from "astro:env/client"
+import { PUBLIC_VAPID_KEY } from "#shared/public-env"
 import { getServiceWorkerRegistration } from "#app/lib/service-worker"
 import { tryCatch } from "#shared/lib/trycatch"
 
 export {
 	subscribeToPushNotifications,
 	requestNotificationPermission,
-	getNotificationPermission,
 	arrayBufferToBase64,
 }
 
@@ -20,13 +19,6 @@ async function requestNotificationPermission(): Promise<NotificationPermission> 
 
 	let permission = await Notification.requestPermission()
 	return permission
-}
-
-function getNotificationPermission(): NotificationPermission {
-	if (!("Notification" in window)) {
-		return "denied"
-	}
-	return Notification.permission
 }
 
 async function subscribeToPushNotifications(): Promise<{

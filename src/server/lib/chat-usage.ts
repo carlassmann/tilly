@@ -1,99 +1,57 @@
-import { Result } from "better-result"
+import { DateTime, Effect } from "effect"
 import { UsageTracking, UserAccount } from "#shared/schema/user"
-import type { convertToModelMessages } from "ai"
+import type { Prompt } from "effect/ai"
 import {
 	CACHED_INPUT_TOKEN_COST_PER_MILLION,
 	INPUT_TOKEN_COST_PER_MILLION,
 	OUTPUT_TOKEN_COST_PER_MILLION,
 	WEEKLY_BUDGET,
-} from "astro:env/server"
-import { addDays, isPast } from "date-fns"
+} from "#server/env"
 import { co, Group, type ResolveQuery } from "jazz-tools"
 import { clerkClient } from "#server/features/auth"
 import { ServerError, UsageLimitExceeded } from "#server/lib/errors"
 import { getServerWorker, type UserWorker, type ServerWorker } from "./utils"
 
 export { estimateTokenCount, checkUsageLimits, updateUsage }
-export type { ModelMessages }
-
-type ModelMessages = Awaited<ReturnType<typeof convertToModelMessages>>
 
 function checkUsageLimits(
 	user: ChatUser,
 	userWorker: UserWorker,
 	serverWorker: ServerWorker,
 ) {
-	return Result.await(
-		Result.gen(async function* () {
-			let context = yield* Result.await(
-				ensureUsageContext(user, userWorker, serverWorker),
+	return Effect.gen(function* () {
+		const tracking = yield* ensureUsageContext(user, userWorker, serverWorker)
+		if ((tracking.weeklyPercentUsed ?? 0) >= 100)
+			return yield* Effect.fail(
+				new UsageLimitExceeded({
+					message: "You've exceeded your usage limit.",
+				}),
 			)
-
-			let percentUsed = context.usageTracking.weeklyPercentUsed ?? 0
-
-			if (percentUsed >= 100) {
-				let resetDate = context.usageTracking.resetDate
-				let remainingPercent = Math.max(0, 100 - percentUsed).toFixed(1)
-				let resetLabel = resetDate ? resetDate.toISOString() : "unknown"
-
-				console.warn(
-					`[Chat] ${user.id} | Usage limit exceeded | Remaining ${remainingPercent}% | Reset ${resetLabel}`,
-				)
-
-				return Result.err(
-					new UsageLimitExceeded({
-						message: "You've exceeded your usage limit.",
-					}),
-				)
-			}
-
-			return Result.ok(undefined)
-		}),
-	)
+	})
 }
-
-async function updateUsage(
+function updateUsage(
 	user: ChatUser,
 	worker: UserWorker,
 	usage: UsageUpdatePayload,
-): Promise<Result<void, ServerError>> {
-	return Result.gen(async function* () {
-		let serverWorker = yield* Result.await(
-			Result.tryPromise({
-				try: () => getServerWorker(),
-				catch: e => {
-					console.error(
-						`[Usage] ${user.id} | Failed to init server worker for update`,
-						e,
-					)
-					return new ServerError({
-						message: "Failed to init server worker",
-					})
-				},
-			}),
+) {
+	return Effect.gen(function* () {
+		const serverWorker = yield* Effect.tryPromise({
+			try: getServerWorker,
+			catch: () => new ServerError({ message: "Failed to init server worker" }),
+		})
+		const tracking = yield* ensureUsageContext(user, worker, serverWorker)
+		const cost = calculateCost(
+			usage.inputTokens,
+			usage.outputTokens,
+			usage.cachedTokens,
 		)
-
-		let context = yield* Result.await(
-			ensureUsageContext(user, worker, serverWorker),
+		const percentUsed = Math.min(
+			100,
+			(tracking.weeklyPercentUsed ?? 0) + (cost / WEEKLY_BUDGET) * 100,
 		)
-
-		let update = yield* Result.await(
-			applyUsageUpdate(context.usageTracking, usage),
-		)
-
-		context.usageTracking.$jazz.set("weeklyPercentUsed", update.percentUsed)
-
-		let cacheHit = usage.cachedTokens > 0
-		let usagePercent = update.percentUsed.toFixed(1)
-
-		console.log(
-			`[Chat] ${user.id} | tokens(in=${usage.inputTokens}, cached=${usage.cachedTokens}, out=${usage.outputTokens}) | cacheHit=${cacheHit ? "yes" : "no"} | cost=$${update.cost.toFixed(4)} | usage=${usagePercent}%`,
-		)
-
-		return Result.ok(undefined)
+		tracking.$jazz.set("weeklyPercentUsed", percentUsed)
 	})
 }
-
 type ChatUser = {
 	id: string
 	unsafeMetadata: UserMetadata
@@ -110,35 +68,34 @@ type UsageUpdatePayload = {
 	outputTokens: number
 }
 
-type UsageContext = {
-	worker: UserWorker
-	usageTracking: co.loaded<typeof UsageTracking>
-}
-
 let usageAttachQuery = {
 	profile: true,
 	root: { usageTracking: true },
 } satisfies ResolveQuery<typeof UserAccount>
 
-async function ensureUsageContext(
+function ensureUsageContext(
 	user: ChatUser,
 	userWorker: UserWorker,
 	serverWorker: ServerWorker,
-): Promise<Result<UsageContext, ServerError>> {
-	return Result.gen(async function* () {
-		let usageTracking = await loadUsageTrackingForUser(
-			user,
-			userWorker,
-			serverWorker,
-			getStoredUsageTrackingId(user),
-		)
-
-		yield* Result.await(attachUsageTrackingToUser(userWorker, usageTracking))
-
-		return Result.ok({ worker: userWorker, usageTracking })
+) {
+	return Effect.tryPromise({
+		try: async () => {
+			const tracking = await loadUsageTrackingForUser(
+				user,
+				userWorker,
+				serverWorker,
+				getStoredUsageTrackingId(user),
+			)
+			const loaded = await userWorker.$jazz.ensureLoaded({
+				resolve: usageAttachQuery,
+			})
+			if (loaded.root.usageTracking?.$jazz.id !== tracking.$jazz.id)
+				loaded.root.$jazz.set("usageTracking", tracking)
+			return tracking
+		},
+		catch: () => new ServerError({ message: "Could not load usage tracking" }),
 	})
 }
-
 async function loadUsageTrackingForUser(
 	user: ChatUser,
 	userWorker: UserWorker,
@@ -146,31 +103,11 @@ async function loadUsageTrackingForUser(
 	existingUsageId?: string,
 ): Promise<co.loaded<typeof UsageTracking>> {
 	if (existingUsageId) {
-		let existingResult = await Result.tryPromise(() =>
-			UsageTracking.load(existingUsageId, { loadAs: serverWorker }),
-		)
-
-		let existing = existingResult.match({
-			ok: data => (data.$isLoaded ? data : null),
-			err: e => {
-				console.warn(
-					`[Usage] ${user.id} | Failed to load existing usage tracking`,
-					e,
-				)
-				return null
-			},
+		const existing = await UsageTracking.load(existingUsageId, {
+			loadAs: serverWorker,
 		})
-
-		if (existing) {
-			await synchronizeUsageTracking(existing)
-			let metadataResult = await ensureMetadata(user, existing)
-			metadataResult.match({
-				ok: () => {},
-				err: e =>
-					console.warn(
-						`[Usage] ${user.id} | Failed to ensure metadata: ${e.message}`,
-					),
-			})
+		if (existing.$isLoaded && existing.userId === user.id) {
+			synchronizeUsageTracking(existing)
 			return existing
 		}
 	}
@@ -194,15 +131,12 @@ async function loadUsageTrackingForUser(
 		{ owner: usageTrackingGroup },
 	)
 
-	let metadataResult = await ensureMetadata(user, usageTracking)
-	metadataResult.match({
-		ok: () => {},
-		err: e =>
-			console.warn(
-				`[Usage] ${user.id} | Failed to ensure metadata: ${e.message}`,
-			),
-	})
-
+	const unsafeMetadata = {
+		...user.unsafeMetadata,
+		usageTrackingId: usageTracking.$jazz.id,
+	}
+	await clerkClient.users.updateUserMetadata(user.id, { unsafeMetadata })
+	user.unsafeMetadata = unsafeMetadata
 	return usageTracking
 }
 
@@ -211,39 +145,12 @@ function getStoredUsageTrackingId(user: ChatUser): string | undefined {
 	return typeof storedValue === "string" ? storedValue : undefined
 }
 
-async function attachUsageTrackingToUser(
-	worker: UserWorker,
+function synchronizeUsageTracking(
 	usageTracking: co.loaded<typeof UsageTracking>,
-): Promise<Result<void, ServerError>> {
-	let loadResult = await Result.tryPromise({
-		try: () => worker.$jazz.ensureLoaded({ resolve: usageAttachQuery }),
-		catch: e => {
-			console.error(
-				`[Usage] ${usageTracking.userId} | Failed to load worker root`,
-				e,
-			)
-			return new ServerError({ message: "Failed to attach usage tracking" })
-		},
-	})
-
-	return loadResult.map(workerWithProfile => {
-		if (!workerWithProfile.root) return
-
-		let currentId = workerWithProfile.root.usageTracking?.$jazz.id
-		let desiredId = usageTracking.$jazz.id
-
-		if (currentId !== desiredId) {
-			workerWithProfile.root.$jazz.set("usageTracking", usageTracking)
-		}
-	})
-}
-
-async function synchronizeUsageTracking(
-	usageTracking: co.loaded<typeof UsageTracking>,
-): Promise<void> {
+): void {
 	let currentResetDate = usageTracking.resetDate
 
-	if (!isPast(currentResetDate)) {
+	if (currentResetDate.getTime() >= Date.now()) {
 		return
 	}
 
@@ -255,76 +162,6 @@ async function synchronizeUsageTracking(
 
 	usageTracking.$jazz.set("weeklyPercentUsed", 0)
 	usageTracking.$jazz.set("resetDate", nextResetDate)
-}
-
-async function ensureMetadata(
-	user: ChatUser,
-	usageTracking: co.loaded<typeof UsageTracking>,
-): Promise<Result<void, ServerError>> {
-	let currentUsageId = usageTracking.$jazz.id
-	let storedValue = user.unsafeMetadata.usageTrackingId
-	let storedId = typeof storedValue === "string" ? storedValue : undefined
-
-	if (storedId === currentUsageId) {
-		return Result.ok(undefined)
-	}
-
-	let updatedMetadata = {
-		...user.unsafeMetadata,
-		usageTrackingId: currentUsageId,
-	}
-
-	let updateResult = await Result.tryPromise({
-		try: () =>
-			clerkClient.users.updateUserMetadata(user.id, {
-				unsafeMetadata: updatedMetadata,
-			}),
-		catch: e => {
-			console.error(`[Usage] ${user.id} | Failed to update Clerk metadata`, e)
-			return new ServerError({ message: "Failed to update user metadata" })
-		},
-	})
-
-	return updateResult.map(() => {
-		user.unsafeMetadata = updatedMetadata
-	})
-}
-
-async function applyUsageUpdate(
-	usageTracking: co.loaded<typeof UsageTracking>,
-	usage: UsageUpdatePayload,
-): Promise<Result<{ cost: number; percentUsed: number }, ServerError>> {
-	let loadResult = await Result.tryPromise({
-		try: () => UsageTracking.load(usageTracking.$jazz.id),
-		catch: () =>
-			new ServerError({
-				message: "Failed to load usage tracking for updates",
-			}),
-	})
-
-	return loadResult.andThen(serverUsageTracking => {
-		if (!serverUsageTracking.$isLoaded) {
-			return Result.err(
-				new ServerError({
-					message: "Failed to load usage tracking for updates",
-				}),
-			)
-		}
-
-		let cost = calculateCost(
-			usage.inputTokens,
-			usage.outputTokens,
-			usage.cachedTokens,
-		)
-
-		let percentIncrease = (cost / WEEKLY_BUDGET) * 100
-		let previousPercent = serverUsageTracking.weeklyPercentUsed ?? 0
-		let newPercent = Math.min(100, previousPercent + percentIncrease)
-
-		serverUsageTracking.$jazz.set("weeklyPercentUsed", newPercent)
-
-		return Result.ok({ cost, percentUsed: newPercent })
-	})
 }
 
 function calculateCost(
@@ -344,7 +181,7 @@ function calculateCost(
 	return cachedInputCost + nonCachedCost + outputCost
 }
 
-function estimateTokenCount(messages: ModelMessages): number {
+function estimateTokenCount(messages: readonly Prompt.Message[]): number {
 	let totalChars = 0
 
 	for (let message of messages) {
@@ -356,14 +193,8 @@ function estimateTokenCount(messages: ModelMessages): number {
 			for (let part of message.content) {
 				if (part.type === "text") {
 					messageChars += part.text.length
-				} else if (part.type === "tool-call") {
-					messageChars += part.toolName.length
-					let toolCallData = part as unknown as Record<string, unknown>
-					messageChars += JSON.stringify(toolCallData).length
-				} else if (part.type === "tool-result") {
-					messageChars += part.toolName.length
-					let toolResultData = part as unknown as Record<string, unknown>
-					messageChars += JSON.stringify(toolResultData).length
+				} else if (part.type === "tool-call" || part.type === "tool-result") {
+					messageChars += part.name.length + JSON.stringify(part).length
 				}
 			}
 		}
@@ -377,15 +208,19 @@ function estimateTokenCount(messages: ModelMessages): number {
 }
 
 function createWeeklyResetDate(): Date {
-	return addDays(new Date(), 7)
+	return DateTime.toDateUtc(
+		DateTime.add(DateTime.makeUnsafe(new Date()), { weeks: 1 }),
+	)
 }
 
 function advanceWeeklyReset(previousReset: Date): Date {
 	let nextReset = new Date(previousReset)
 
 	do {
-		nextReset = addDays(nextReset, 7)
-	} while (isPast(nextReset))
+		nextReset = DateTime.toDateUtc(
+			DateTime.add(DateTime.makeUnsafe(nextReset), { weeks: 1 }),
+		)
+	} while (nextReset.getTime() < Date.now())
 
 	return nextReset
 }

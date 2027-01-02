@@ -1,4 +1,4 @@
-#!/usr/bin/env tsx
+#!/usr/bin/env bun
 
 import { startWorker } from "jazz-tools/worker"
 import { ServerAccount } from "../src/shared/schema/server"
@@ -98,7 +98,7 @@ function readFlag(argv: string[], key: string): string | undefined {
 function printUsage() {
 	console.log(`
 Usage:
-  tsx scripts/check-worker-credentials.ts \\
+  bun scripts/check-worker-credentials.ts \\
     --sync-server <ws://...> \\
     --account-id <co_...> \\
     --account-secret <sealerSecret_.../signerSecret_...>

@@ -1,108 +1,58 @@
-import { nanoid } from "nanoid"
-import type { TextStreamPart } from "ai"
+import type { Response } from "effect/ai"
+import { Schema } from "effect"
+import { createPersonTool } from "#shared/tools/person-create"
+import { userQuestionTool } from "#shared/tools/user-question"
 import type { TillyUIMessage, ToolSet } from "#shared/tools/tools"
 
-export { createChunkHandler }
-
-function createChunkHandler() {
-	let currentAssistantMessage: TillyUIMessage | null = null
-
-	return function handleChunk(
-		chunk: TextStreamPart<ToolSet>,
-	): { message: TillyUIMessage; insertMode: "append" | "replace" } | null {
-		let insertMode: "append" | "replace"
-
+export function createChunkHandler() {
+	let message: TillyUIMessage | undefined
+	return function handleChunk(chunk: Response.StreamPart<ToolSet, "opaque">) {
+		// Store each model round separately so adjacent calls replay in order.
+		if (chunk.type === "finish") {
+			message = undefined
+			return
+		}
+		if (
+			chunk.type !== "text-delta" &&
+			chunk.type !== "tool-call" &&
+			chunk.type !== "tool-result"
+		)
+			return
+		const insertMode: "append" | "replace" = message ? "replace" : "append"
+		message ??= { id: crypto.randomUUID(), role: "assistant", parts: [] }
+		const parts = message.parts
 		if (chunk.type === "text-delta") {
-			if (!currentAssistantMessage) {
-				currentAssistantMessage = {
-					id: nanoid(),
-					role: "assistant",
-					parts: [{ type: "text", text: chunk.text }],
-				}
-				insertMode = "append"
-				return { message: currentAssistantMessage, insertMode }
-			}
-
-			let parts = currentAssistantMessage.parts || []
-			let lastPart = parts.at(-1)
-
-			currentAssistantMessage.parts =
-				lastPart?.type === "text"
-					? [
-							...parts.slice(0, -1),
-							{ type: "text", text: lastPart.text + chunk.text },
-						]
-					: [...parts, { type: "text", text: chunk.text }]
-
-			insertMode = "replace"
-			return { message: currentAssistantMessage, insertMode }
-		}
-
-		if (chunk.type === "tool-call") {
-			if (!currentAssistantMessage) {
-				currentAssistantMessage = { id: nanoid(), role: "assistant", parts: [] }
-				insertMode = "append"
-			} else {
-				insertMode = "replace"
-			}
-
-			currentAssistantMessage.parts = [
-				...(currentAssistantMessage.parts || []),
-				{
-					// eslint-disable-next-line @typescript-eslint/no-explicit-any
-					type: `tool-${chunk.toolName}` as any,
-					toolCallId: chunk.toolCallId,
-					toolName: chunk.toolName,
-					input: chunk.input,
-					state: "input-available",
-				},
-			]
-
-			return { message: currentAssistantMessage, insertMode }
-		}
-
-		if (chunk.type === "tool-result") {
-			if (!currentAssistantMessage) {
-				currentAssistantMessage = { id: nanoid(), role: "assistant", parts: [] }
-				insertMode = "append"
-			} else {
-				insertMode = "replace"
-			}
-
-			let parts = currentAssistantMessage.parts || []
-			let toolCallPartIndex = parts.findIndex(
-				p => "toolCallId" in p && p.toolCallId === chunk.toolCallId,
+			const last = parts.at(-1)
+			if (last?.type === "text") last.text += chunk.delta
+			else parts.push({ type: "text", text: chunk.delta })
+		} else if (chunk.type === "tool-call") {
+			// Server handlers decode their inputs. Client calls have no handler
+			// here, so validate before saving a confirmation to Jazz.
+			const input =
+				chunk.name === "createPerson"
+					? Schema.decodeUnknownSync(createPersonTool.parametersSchema)(
+							chunk.params,
+						)
+					: chunk.name === "userQuestion"
+						? Schema.decodeUnknownSync(userQuestionTool.parametersSchema)(
+								chunk.params,
+							)
+						: chunk.params
+			parts.push({
+				type: `tool-${chunk.name}`,
+				toolName: chunk.name,
+				toolCallId: chunk.id,
+				input,
+				state: "input-available",
+			} as TillyUIMessage["parts"][number])
+		} else {
+			const part = parts.find(
+				p => p.type !== "text" && p.toolCallId === chunk.id,
 			)
-
-			if (toolCallPartIndex !== -1) {
-				currentAssistantMessage.parts = parts.map((part, idx) => {
-					if (idx !== toolCallPartIndex) return part
-					if (!("toolCallId" in part)) return part
-					return {
-						...part,
-						output: chunk.output,
-						state: "output-available",
-						// eslint-disable-next-line @typescript-eslint/no-explicit-any
-					} as any
-				})
-			} else {
-				currentAssistantMessage.parts = [
-					...parts,
-					{
-						// eslint-disable-next-line @typescript-eslint/no-explicit-any
-						type: `tool-${chunk.toolName}` as any,
-						toolCallId: chunk.toolCallId,
-						toolName: chunk.toolName,
-						input: chunk.input,
-						output: chunk.output,
-						state: "output-available",
-					},
-				]
-			}
-
-			return { message: currentAssistantMessage, insertMode }
+			if (!part || part.type === "text" || chunk.preliminary) return
+			part.state = "output-available"
+			part.output = chunk.encodedResult
 		}
-
-		return null
+		return { message, insertMode }
 	}
 }

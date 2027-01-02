@@ -1,14 +1,10 @@
-import { convertToModelMessages } from "ai"
-import { format, toZonedTime } from "date-fns-tz"
-import { Result } from "better-result"
+import { Prompt } from "effect/ai"
+
+import { Effect } from "effect"
 import { co, type ResolveQuery } from "jazz-tools"
-import { MAX_REQUEST_TOKENS } from "astro:env/server"
+import { MAX_REQUEST_TOKENS } from "#server/env"
 import { UserAccount } from "#shared/schema/user"
-import {
-	clientTools,
-	type MessageMetadata,
-	type TillyUIMessage,
-} from "#shared/tools/tools"
+import { type MessageMetadata, type TillyUIMessage } from "#shared/tools/tools"
 import { EmptyMessages, InputTooLarge } from "#server/lib/errors"
 import { estimateTokenCount } from "#server/lib/chat-usage"
 
@@ -19,50 +15,97 @@ let messagesQuery = {
 } as const satisfies ResolveQuery<typeof UserAccount>
 
 function loadAndValidateMessages(worker: co.loaded<typeof UserAccount>) {
-	return Result.await(
-		Result.tryPromise({
-			try: async () => {
-				let resolved = await worker.$jazz.ensureLoaded({
-					resolve: messagesQuery,
+	return Effect.tryPromise({
+		try: async () => {
+			let resolved = await worker.$jazz.ensureLoaded({
+				resolve: messagesQuery,
+			})
+			let assistant = resolved.root.assistant
+			if (!assistant) {
+				throw new EmptyMessages({ message: "No messages to process" })
+			}
+
+			let messages = assistant.stringifiedMessages
+				.map((s: string) => JSON.parse(s) as TillyUIMessage)
+				.map(addUserContext)
+
+			if (messages.length === 0) {
+				throw new EmptyMessages({ message: "No messages to process" })
+			}
+
+			let modelMessages = toModelMessages(messages)
+
+			let overflow = Math.max(
+				0,
+				estimateTokenCount(modelMessages) - MAX_REQUEST_TOKENS,
+			)
+			if (overflow !== 0) {
+				throw new InputTooLarge({
+					message: `Messages size exceed limit by ${overflow}`,
+					overflow,
 				})
-				let assistant = resolved.root.assistant
-				if (!assistant) {
-					throw new EmptyMessages({ message: "No messages to process" })
-				}
+			}
 
-				let messages = assistant.stringifiedMessages
-					.map((s: string) => JSON.parse(s) as TillyUIMessage)
-					.map(addUserContext)
+			return { modelMessages, worker: resolved, assistant }
+		},
+		catch: error => {
+			if (error instanceof EmptyMessages) return error
+			if (error instanceof InputTooLarge) return error
+			throw error
+		},
+	})
+}
 
-				if (messages.length === 0) {
-					throw new EmptyMessages({ message: "No messages to process" })
-				}
-
-				let modelMessages = await convertToModelMessages(messages, {
-					ignoreIncompleteToolCalls: true,
-					tools: clientTools,
-				})
-
-				let overflow = Math.max(
-					0,
-					estimateTokenCount(modelMessages) - MAX_REQUEST_TOKENS,
+// A Jazz message can contain multiple rounds. Replay each completed call
+// followed by its result, leaving unanswered confirmations on the device.
+export function toModelMessages(messages: readonly TillyUIMessage[]) {
+	const result: Prompt.Message[] = []
+	for (const message of messages) {
+		if (message.role === "user") {
+			const text = message.parts
+				.flatMap(p => (p.type === "text" ? [p.text] : []))
+				.join("")
+			if (text)
+				result.push(
+					Prompt.userMessage({ content: [Prompt.textPart({ text })] }),
 				)
-				if (overflow !== 0) {
-					throw new InputTooLarge({
-						message: `Messages size exceed limit by ${overflow}`,
-						overflow,
-					})
+			continue
+		}
+		if (message.role !== "assistant") continue
+		let content: Array<Prompt.TextPart | Prompt.ToolCallPart> = []
+		let outputs: Prompt.ToolResultPart[] = []
+		function flush() {
+			if (content.length) result.push(Prompt.assistantMessage({ content }))
+			if (outputs.length) result.push(Prompt.toolMessage({ content: outputs }))
+			content = []
+			outputs = []
+		}
+		for (const part of message.parts) {
+			if (part.type === "text") {
+				if (outputs.length) flush()
+				content.push(Prompt.textPart({ text: part.text }))
+			} else if (
+				part.state === "output-available" &&
+				part.type.startsWith("tool-")
+			) {
+				const call = {
+					id: part.toolCallId,
+					name: part.type.slice(5),
+					providerExecuted: false,
 				}
-
-				return { modelMessages, worker: resolved, assistant }
-			},
-			catch: error => {
-				if (error instanceof EmptyMessages) return error
-				if (error instanceof InputTooLarge) return error
-				throw error
-			},
-		}),
-	)
+				content.push(Prompt.toolCallPart({ ...call, params: part.input }))
+				outputs.push(
+					Prompt.toolResultPart({
+						...call,
+						result: part.output,
+						isFailure: false,
+					}),
+				)
+			}
+		}
+		flush()
+	}
+	return result
 }
 
 function addUserContext(message: TillyUIMessage): TillyUIMessage {
@@ -109,10 +152,14 @@ function buildContextString(meta: MessageMetadata): string | null {
 	if (typeof meta.timestamp !== "number") return null
 	if (!meta.userName || !meta.timezone || !meta.locale) return null
 
-	let userLocalTime = toZonedTime(new Date(meta.timestamp), meta.timezone)
-	let weekday = format(userLocalTime, "EEEE")
-	let date = format(userLocalTime, "MMMM d, yyyy")
-	let time = format(userLocalTime, "h:mm a")
+	const local = (options: Intl.DateTimeFormatOptions) =>
+		new Intl.DateTimeFormat("en-US", {
+			...options,
+			timeZone: meta.timezone,
+		}).format(meta.timestamp)
+	const weekday = local({ weekday: "long" })
+	const date = local({ dateStyle: "long" })
+	const time = local({ timeStyle: "short" })
 
 	let payload = JSON.stringify({
 		name: meta.userName,

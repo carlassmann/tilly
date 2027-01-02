@@ -1,10 +1,10 @@
-import { z } from "zod"
+import { Schema as S } from "effect"
 import { Group, co } from "jazz-tools"
 import { createImage } from "jazz-tools/media"
 import { Person, Note, Reminder } from "#shared/schema/user"
 import { personSummaryGuidance } from "#shared/tools/person-summary-guidance"
 import {
-	defineTool,
+	clientTool,
 	createdSchema,
 	type Created,
 	type Worker,
@@ -12,23 +12,25 @@ import {
 
 export { createPerson, createPersonTool, personCurrent }
 
-let personCurrent = z.object({
-	personId: z.string(),
-	name: z.string(),
-	summary: z.string().optional(),
-	createdAt: z.string(),
-	updatedAt: z.string(),
-	deletedAt: z.string().optional(),
+let personCurrent = S.Struct({
+	personId: S.String,
+	name: S.String,
+	summary: S.optional(S.String),
+	createdAt: S.String,
+	updatedAt: S.String,
+	deletedAt: S.optional(S.String),
 })
 
-type PersonCurrent = z.infer<typeof personCurrent>
+type PersonCurrent = typeof personCurrent.Type
 
-let createPersonInput = z.object({
-	name: z.string().describe("The person's name"),
-	summary: z.string().optional().describe(personSummaryGuidance),
+let createPersonInput = S.Struct({
+	name: S.String.annotate({ description: "The person's name" }),
+	summary: S.optional(S.String).annotate({
+		description: personSummaryGuidance,
+	}),
 })
 
-type CreatePersonInput = z.infer<typeof createPersonInput> & {
+type CreatePersonInput = typeof createPersonInput.Type & {
 	avatarFile?: File | null
 }
 
@@ -91,9 +93,8 @@ let errors = {
 	USER_ACCOUNT_NOT_FOUND: "user account not found",
 } as const
 
-let createPersonTool = defineTool({
+let createPersonTool = clientTool("createPerson", {
 	description: "Create a new person in the CRM",
 	input: createPersonInput,
 	output: createdSchema(personCurrent),
-	cancellable: true,
 })

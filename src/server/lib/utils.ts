@@ -5,8 +5,8 @@ import { requestWorkers, openRequestWorker } from "./request-workers"
 import {
 	PUBLIC_JAZZ_SYNC_SERVER,
 	PUBLIC_JAZZ_WORKER_ACCOUNT,
-} from "astro:env/client"
-import { JAZZ_WORKER_SECRET } from "astro:env/server"
+} from "#shared/public-env"
+import { JAZZ_WORKER_SECRET } from "#server/env"
 
 import { UserAccount } from "#shared/schema/user"
 import { ServerAccount } from "#shared/schema/server"

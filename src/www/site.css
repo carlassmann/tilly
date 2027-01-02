@@ -1,0 +1,253 @@
+.site {
+	--ink: color-mix(in oklch, var(--foreground) 70%, var(--background));
+	--green: color-mix(in oklch, var(--primary) 75%, var(--foreground));
+	max-width: 74rem;
+	margin: auto;
+	padding: 0 clamp(1.25rem, 4vw, 4rem);
+	& header,
+	& nav,
+	& footer,
+	& .brand {
+		display: flex;
+		align-items: center;
+		gap: 1.6rem;
+		font-weight: 550;
+	}
+	& header {
+		height: 5.5rem;
+	}
+	& .brand {
+		margin-right: auto;
+		gap: 0.65rem;
+		letter-spacing: -0.05em;
+		font-size: 1.5rem;
+	}
+	& .brand img {
+		width: 2.4rem;
+		border-radius: 0.7rem;
+	}
+	& footer {
+		flex-wrap: wrap;
+		border-top: 1px solid var(--border);
+		padding: 3rem 0;
+		font-size: 0.95rem;
+		gap: 1rem;
+	}
+	& a:hover,
+	& summary:hover {
+		color: var(--green);
+	}
+	& section {
+		padding-block: 5rem;
+		max-width: 65rem;
+	}
+	& h1,
+	& h2,
+	& h3 {
+		line-height: 1.07;
+		letter-spacing: -0.052em;
+		text-wrap: balance;
+	}
+	& h1 {
+		font-size: clamp(2.8rem, 5.9vw, 5.15rem);
+	}
+	& h2 {
+		font-size: clamp(2rem, 4vw, 3.5rem);
+		margin-bottom: 1.5rem;
+	}
+	& h3 {
+		font-size: 1.5rem;
+	}
+	& p {
+		font-size: 1.16rem;
+		line-height: 1.65;
+		color: var(--ink);
+		max-width: 42rem;
+		margin: 1.25rem 0;
+	}
+	& small,
+	& .badge {
+		color: var(--green);
+		display: block;
+		font-weight: 600;
+		margin: 1.5rem 0;
+		font-size: 1rem;
+	}
+	& .cta {
+		display: inline-block;
+		background: #097369;
+		color: white;
+		border-radius: 2rem;
+		padding: 0.85rem 1.4rem;
+		font-weight: 650;
+	}
+	& .cta:hover {
+		background: #07564d;
+		color: white;
+	}
+	& .scenes .cta {
+		margin: 1rem 1rem 1rem 0;
+	}
+	& button {
+		color: var(--green);
+		display: block;
+		font-weight: 600;
+	}
+	& .tour {
+		display: grid;
+		grid-template-columns: 55% 40%;
+		gap: 5%;
+		align-items: start;
+	}
+	& .scenes section {
+		min-height: 88svh;
+		display: flex;
+		align-items: start;
+		justify-content: center;
+		flex-direction: column;
+	}
+	& aside {
+		position: sticky;
+		top: 5svh;
+		display: grid;
+		justify-items: center;
+	}
+	& iframe {
+		width: min(100%, 390px);
+		height: min(88svh, 790px);
+		border: 9px solid #08292c;
+		border-radius: 2.8rem;
+		box-shadow: 0 20px 70px #00605b26;
+		background: var(--background);
+	}
+	& [data-try],
+	& [data-try] span + span {
+		display: none;
+	}
+	& .grid {
+		display: grid;
+		grid-template-columns: repeat(2, 1fr);
+		gap: 1rem;
+		margin-top: 2rem;
+	}
+	& .grid article,
+	& blockquote {
+		background: var(--muted);
+		padding: 2rem;
+		border-radius: 1.6rem;
+		font-size: 1.15rem;
+	}
+	& .featured {
+		outline: 2px solid var(--green);
+	}
+	& li {
+		margin: 0.45rem 0;
+	}
+	& details {
+		border-bottom: 1px solid var(--border);
+		padding: 1.4rem 0;
+	}
+	& summary {
+		font-weight: 600;
+		font-size: 1.18rem;
+		cursor: pointer;
+	}
+	& .prose {
+		max-width: 44rem;
+		margin: 4rem auto 7rem;
+		overflow-wrap: anywhere;
+		min-height: 55vh;
+	}
+	& .prose h1 {
+		font-size: clamp(2.25rem, 5vw, 3.6rem);
+	}
+	& .prose h2 {
+		font-size: 2rem;
+		margin-top: 3rem;
+	}
+	& .prose a {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+		color: var(--green);
+	}
+	& pre {
+		overflow: auto;
+		background: var(--muted);
+		padding: 1.2rem;
+		border-radius: 1rem;
+	}
+	@media (pointer: coarse) {
+		& iframe:not(.interactive) {
+			pointer-events: none;
+		}
+		& [data-try] {
+			display: block;
+			padding: 0.5rem;
+		}
+		& .interactive + [data-try] span:first-child {
+			display: none;
+		}
+		& .interactive + [data-try] span + span {
+			display: inline;
+		}
+	}
+	@media (max-width: 780px) {
+		& nav {
+			display: none;
+		}
+		& .grid,
+		& .tour {
+			display: block;
+		}
+		& .grid > * {
+			margin-bottom: 1rem;
+		}
+		& .scenes section {
+			min-height: 75svh;
+			padding: 1rem 0;
+			justify-content: center;
+		}
+		& .scenes section:first-child {
+			min-height: 90svh;
+		}
+		& .scenes section:not(:first-child) {
+			justify-content: end;
+			padding-bottom: 5svh;
+		}
+		& .tour {
+			display: grid;
+			grid-template-columns: 100%;
+			gap: 0;
+		}
+		& .scenes,
+		& aside {
+			grid-area: 1/1;
+		}
+		& aside {
+			margin-top: 90svh;
+			top: 0;
+			padding: 0.6rem 0;
+			background: var(--background);
+		}
+		& iframe {
+			height: 47svh;
+			max-width: 350px;
+			border-width: 5px;
+			border-radius: 1.5rem;
+		}
+		& .scenes section:not(:first-child) p {
+			font-size: 1rem;
+			margin: 0.5rem 0;
+		}
+		& .scenes h2 {
+			font-size: 1.55rem;
+			margin: 0;
+		}
+		& header {
+			gap: 0.9rem;
+		}
+		& .cta {
+			padding: 0.75rem 1rem;
+		}
+	}
+}

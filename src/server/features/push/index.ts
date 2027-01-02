@@ -1,15 +1,8 @@
 export {
 	sendNotificationToDevice,
 	type NotificationPayload,
-	type PushDevice,
 } from "./lib/send-notification"
-export {
-	getEnabledDevices,
-	settingsQuery,
-	type LoadedNotificationSettings,
-} from "./lib/device-management"
+export { getEnabledDevices, settingsQuery } from "./lib/device-management"
 export { getIntl } from "./lib/localization"
 
-export { pushRegisterApp } from "./handlers/register"
-export { testNotificationApp } from "./handlers/test-notification"
-export { cronDeliveryApp } from "./handlers/cron-delivery"
+export { pushRoutes, deliver } from "./handlers/push"

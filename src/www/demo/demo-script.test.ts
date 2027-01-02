@@ -1,4 +1,4 @@
-import { expect, test } from "vitest"
+import { expect, test } from "bun:test"
 import type { DemoFrame, DemoSceneId } from "./demo-script"
 import { demoFrameAt, demoSceneIds, demoStory, typedText } from "./demo-script"
 

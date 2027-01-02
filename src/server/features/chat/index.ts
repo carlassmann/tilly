@@ -1,1 +1,1 @@
-export { chatMessagesApp } from "./handlers/chat"
+export { chatRoutes } from "./handlers/chat"

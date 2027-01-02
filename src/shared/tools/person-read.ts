@@ -1,4 +1,4 @@
-import { z } from "zod"
+import { Schema as S } from "effect"
 import { co } from "jazz-tools"
 import { Person, isDeleted } from "#shared/schema/user"
 import { defineTool, type Worker } from "#shared/tools/define-tool"
@@ -10,35 +10,33 @@ export {
 	createGetPersonDetailsTool,
 }
 
-let personListItem = z.object({
-	id: z.string(),
-	name: z.string(),
-	summary: z.string().nullable(),
-	deletedAt: z.date().optional(),
+let personListItem = S.Struct({
+	id: S.String,
+	name: S.String,
+	summary: S.NullOr(S.String),
+	deletedAt: S.optional(S.Date),
 })
 
-let listPeopleInput = z.object({
-	search: z
-		.string()
-		.optional()
-		.describe("Optional search query to filter people by names and summaries"),
-	includeDeleted: z
-		.boolean()
-		.optional()
-		.default(false)
-		.describe("Include deleted people in results"),
+let listPeopleInput = S.Struct({
+	search: S.optional(S.String).annotate({
+		description:
+			"Optional search query to filter people by names and summaries",
+	}),
+	includeDeleted: S.optional(S.Boolean).annotate({
+		description: "Include deleted people in results",
+	}),
 })
 
-let listPeopleOutput = z.object({
-	people: z.array(personListItem),
-	count: z.number(),
-	searchQuery: z.string().optional(),
+let listPeopleOutput = S.Struct({
+	people: S.Array(personListItem),
+	count: S.Finite,
+	searchQuery: S.optional(S.String),
 })
 
 async function listPeople(
 	worker: Worker,
-	input: z.infer<typeof listPeopleInput>,
-): Promise<z.infer<typeof listPeopleOutput>> {
+	input: typeof listPeopleInput.Type,
+): Promise<typeof listPeopleOutput.Type> {
 	let me = await worker.$jazz.ensureLoaded({
 		resolve: {
 			root: { people: { $each: true }, inactivePeople: { $each: true } },
@@ -66,7 +64,7 @@ async function listPeople(
 	return { people, count: people.length, searchQuery: input.search }
 }
 
-let createListPeopleTool = defineTool({
+let createListPeopleTool = defineTool("listPeople", {
 	description:
 		"List people with their ID, name, and summary. Optionally search people by names and summaries.",
 	input: listPeopleInput,
@@ -91,58 +89,54 @@ function searchPeople(
 		.slice(0, 3)
 }
 
-let getPersonDetailsInput = z.object({
-	personId: z
-		.string()
-		.describe("The unique ID of the person to retrieve details for"),
-	search: z
-		.string()
-		.optional()
-		.describe("Optional search query to filter notes and reminders by content"),
-	includeDeletedNotes: z
-		.boolean()
-		.optional()
-		.default(false)
-		.describe("Include deleted notes in results"),
-	includeDeletedReminders: z
-		.boolean()
-		.optional()
-		.default(false)
-		.describe("Include deleted reminders in results"),
+let getPersonDetailsInput = S.Struct({
+	personId: S.String.annotate({
+		description: "The unique ID of the person to retrieve details for",
+	}),
+	search: S.optional(S.String).annotate({
+		description:
+			"Optional search query to filter notes and reminders by content",
+	}),
+	includeDeletedNotes: S.optional(S.Boolean).annotate({
+		description: "Include deleted notes in results",
+	}),
+	includeDeletedReminders: S.optional(S.Boolean).annotate({
+		description: "Include deleted reminders in results",
+	}),
 })
 
-let personDetailsOutput = z.object({
-	personId: z.string(),
-	name: z.string(),
-	summary: z.string().optional(),
-	deletedAt: z.string().optional(),
-	notes: z.array(
-		z.object({
-			id: z.string(),
-			title: z.string(),
-			content: z.string(),
-			pinned: z.boolean(),
-			deletedAt: z.string().optional(),
-			createdAt: z.string(),
-			updatedAt: z.string(),
+let personDetailsOutput = S.Struct({
+	personId: S.String,
+	name: S.String,
+	summary: S.optional(S.String),
+	deletedAt: S.optional(S.String),
+	notes: S.Array(
+		S.Struct({
+			id: S.String,
+			title: S.String,
+			content: S.String,
+			pinned: S.Boolean,
+			deletedAt: S.optional(S.String),
+			createdAt: S.String,
+			updatedAt: S.String,
 		}),
 	),
-	reminders: z.array(
-		z.object({
-			id: z.string(),
-			text: z.string(),
-			dueAtDate: z.string(),
-			deletedAt: z.string().optional(),
-			createdAt: z.string(),
-			updatedAt: z.string(),
+	reminders: S.Array(
+		S.Struct({
+			id: S.String,
+			text: S.String,
+			dueAtDate: S.String,
+			deletedAt: S.optional(S.String),
+			createdAt: S.String,
+			updatedAt: S.String,
 		}),
 	),
 })
 
 async function getPersonDetails(
 	worker: Worker,
-	input: z.infer<typeof getPersonDetailsInput>,
-): Promise<z.infer<typeof personDetailsOutput>> {
+	input: typeof getPersonDetailsInput.Type,
+): Promise<typeof personDetailsOutput.Type> {
 	let fullPerson = await Person.load(input.personId, {
 		resolve: {
 			reminders: { $each: true },
@@ -203,7 +197,7 @@ async function getPersonDetails(
 	}
 }
 
-let createGetPersonDetailsTool = defineTool({
+let createGetPersonDetailsTool = defineTool("getPersonDetails", {
 	description:
 		"Get detailed information for a specific person by their ID. Returns the person's full data including all notes and reminders. Optionally filter notes and reminders using a search query.",
 	input: getPersonDetailsInput,

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "vitest"
+import { beforeEach, describe, expect, test } from "bun:test"
 import type { co } from "jazz-tools"
 import { Person, UserAccount } from "#shared/schema/user"
 import { listNotes } from "#shared/tools/note-read"

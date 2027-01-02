@@ -1,4 +1,4 @@
-import { Result } from "better-result"
+import { Effect } from "effect"
 import type { co } from "jazz-tools"
 import type { ServerAccount } from "#shared/schema/server"
 import type { NotFound, ServerError, SyncFailed } from "#server/lib/errors"
@@ -14,12 +14,12 @@ export type { RegisterError }
 
 type RegisterError = NotFound | ServerError | SyncFailed
 
-async function registerNotificationSettingsWithServer(
+function registerNotificationSettingsWithServer(
 	worker: co.loaded<typeof ServerAccount>,
 	notificationSettingsId: string,
 	userId: string,
-): Promise<Result<void, RegisterError>> {
-	return Result.gen(async function* () {
+): Effect.Effect<void, RegisterError> {
+	return Effect.gen(function* () {
 		let notificationSettings = yield* loadNotificationSettings(
 			worker,
 			notificationSettingsId,
@@ -27,6 +27,6 @@ async function registerNotificationSettingsWithServer(
 		let refs = yield* ensureRefsRecord(worker)
 		addRef(refs, notificationSettingsId, notificationSettings, userId)
 		yield* syncWorker(worker)
-		return Result.ok(undefined)
+		return
 	})
 }

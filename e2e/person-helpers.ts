@@ -78,10 +78,8 @@ async function deletePerson(page: Page, args: { personId: string }) {
 	await page.getByTestId(testIds.person.actionsTrigger).click()
 	await page.getByTestId(testIds.person.deleteButton).click()
 	await page.getByTestId(testIds.person.deleteConfirmButton).click()
-	await expect(
-		page.locator('[data-sonner-toast][data-type="success"]'),
-	).toBeVisible()
-	// Jazz writes to IndexedDB shortly after the toast and exposes no signal for
+	await expect(page.getByTestId(testIds.person.restoreButton)).toBeVisible()
+	// Jazz writes to IndexedDB shortly after the UI changes and exposes no signal for
 	// it; navigating earlier discards the deletion
 	await page.waitForTimeout(500)
 

@@ -1,8 +1,9 @@
 ---
-layout: ../../www/layouts/LegalPageLayout.astro
-title: "Feedback"
-description: "Send feedback and get in touch with the Tilly team."
-locale: "en"
+{
+  "title": "Feedback",
+  "description": "Send feedback and get in touch with the Tilly team.",
+  "locale": "en"
+}
 ---
 
 # Feedback

@@ -1,7 +1,8 @@
 import "jazz-tools/load-edge-wasm"
-import { handle } from "@astrojs/cloudflare/handler"
-import { CRON_SECRET } from "astro:env/server"
-import { cronDeliveryApp } from "./features/push"
+import { Effect } from "effect"
+import { toWeb } from "effect/http/HttpServerResponse"
+import { deliver } from "./features/push"
+import { api } from "./main"
 import { runWithRequestWorkers } from "./lib/request-workers"
 import { setWorkersAIBinding, type WorkersAIBinding } from "./lib/chat-model"
 
@@ -58,16 +59,29 @@ export default {
 			if (clientAddress) forwarded.headers.set("X-Forwarded-For", clientAddress)
 			return globalThis.fetch(new Request(forwarded, { redirect: "manual" }))
 		}
-		return runWithRequestWorkers(
-			() => handle(request, environment, context),
-			task => context.waitUntil(task),
-		)
+		if (url.pathname.startsWith("/api/"))
+			return runWithRequestWorkers(
+				() => api.handler(request),
+				task => context.waitUntil(task),
+			)
+		if (url.pathname === "/") {
+			url.pathname = request.headers
+				.get("Accept-Language")
+				?.toLowerCase()
+				.startsWith("de")
+				? "/de/"
+				: "/en/"
+			return Response.redirect(url, 302)
+		}
+		const asset = await environment.ASSETS.fetch(url.href)
+		if (asset.status !== 404) return asset
+		url.pathname = url.pathname.startsWith("/de/") ? "/de/404" : "/en/404"
+		const missing = await environment.ASSETS.fetch(url.href)
+		return new Response(missing.body, { status: 404, headers: missing.headers })
 	},
 	async scheduled() {
 		let response = await runWithRequestWorkers(async () =>
-			cronDeliveryApp.request("https://tilly.social/deliver-notifications", {
-				headers: { authorization: `Bearer ${CRON_SECRET}` },
-			}),
+			toWeb(await Effect.runPromise(deliver)),
 		)
 		await response.text()
 		if (!response.ok)

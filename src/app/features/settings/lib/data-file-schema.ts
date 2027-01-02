@@ -1,62 +1,63 @@
-import { z } from "zod"
+import { Schema as S } from "effect"
 
-export const FileAvatarSchema = z
-	.object({
-		dataURL: z.string(),
-	})
-	.nullable()
+const FileDate = S.Union([S.DateFromString, S.DateFromMillis, S.Date])
+export const FileAvatarSchema = S.NullOr(
+	S.Struct({
+		dataURL: S.String,
+	}),
+)
 
-export const FileNoteSchema = z.object({
-	id: z.string().optional(),
-	content: z.string(),
-	pinned: z.boolean().optional(),
-	images: z.array(FileAvatarSchema).optional(),
-	deleted: z.boolean().optional(),
-	deletedAt: z.coerce.date().optional(),
-	permanentlyDeletedAt: z.coerce.date().optional(), // legacy, used to skip during import
-	createdAt: z.coerce.date().optional(),
-	updatedAt: z.coerce.date().optional(),
+export const FileNoteSchema = S.Struct({
+	id: S.optional(S.String),
+	content: S.String,
+	pinned: S.optional(S.Boolean),
+	images: S.optional(S.Array(FileAvatarSchema)),
+	deleted: S.optional(S.Boolean),
+	deletedAt: S.optional(FileDate),
+	permanentlyDeletedAt: S.optional(FileDate), // legacy, used to skip during import
+	createdAt: S.optional(FileDate),
+	updatedAt: S.optional(FileDate),
 })
 
-export const FileReminderSchema = z.object({
-	id: z.string().optional(),
-	text: z.string(),
-	dueAtDate: z.string(),
-	repeat: z
-		.object({
-			interval: z.number().min(1),
-			unit: z.enum(["day", "week", "month", "year"]),
-		})
-		.optional(),
-	done: z.boolean().optional(),
-	deleted: z.boolean().optional(),
-	deletedAt: z.coerce.date().optional(),
-	permanentlyDeletedAt: z.coerce.date().optional(), // legacy, used to skip during import
-	createdAt: z.coerce.date().optional(),
-	updatedAt: z.coerce.date().optional(),
+export const FileReminderSchema = S.Struct({
+	id: S.optional(S.String),
+	text: S.String,
+	dueAtDate: S.String,
+	repeat: S.optional(
+		S.Struct({
+			interval: S.Finite.check(S.isGreaterThanOrEqualTo(1)),
+			unit: S.Literals(["day", "week", "month", "year"]),
+		}),
+	),
+	done: S.optional(S.Boolean),
+	deleted: S.optional(S.Boolean),
+	deletedAt: S.optional(FileDate),
+	permanentlyDeletedAt: S.optional(FileDate), // legacy, used to skip during import
+	createdAt: S.optional(FileDate),
+	updatedAt: S.optional(FileDate),
 })
 
-export const FilePersonSchema = z.object({
-	id: z.string().optional(),
-	name: z.string(),
-	summary: z.string().optional(),
-	avatar: FileAvatarSchema.optional(),
-	notes: z.array(FileNoteSchema).optional(),
-	reminders: z.array(FileReminderSchema).optional(),
-	deleted: z.boolean().optional(),
-	deletedAt: z.coerce.date().optional(),
-	permanentlyDeletedAt: z.coerce.date().optional(), // legacy, used to skip during import
-	createdAt: z.coerce.date().optional(),
-	updatedAt: z.coerce.date().optional(),
+export const FilePersonSchema = S.Struct({
+	id: S.optional(S.String),
+	name: S.String,
+	summary: S.optional(S.String),
+	avatar: S.optional(FileAvatarSchema),
+	notes: S.optional(S.Array(FileNoteSchema)),
+	reminders: S.optional(S.Array(FileReminderSchema)),
+	deleted: S.optional(S.Boolean),
+	deletedAt: S.optional(FileDate),
+	permanentlyDeletedAt: S.optional(FileDate), // legacy, used to skip during import
+	createdAt: S.optional(FileDate),
+	updatedAt: S.optional(FileDate),
 })
 
-export const FileDataSchema = z.object({
-	type: z.literal("tilly"),
-	version: z.literal(1),
-	people: z.array(FilePersonSchema),
+export const FileDataSchema = S.Struct({
+	type: S.Literal("tilly"),
+	version: S.Literal(1),
+	people: S.Array(FilePersonSchema),
 })
 
-export type FileData = z.infer<typeof FileDataSchema>
-export type FilePerson = z.infer<typeof FilePersonSchema>
-export type FileNote = z.infer<typeof FileNoteSchema>
-export type FileReminder = z.infer<typeof FileReminderSchema>
+export type FileData = typeof FileDataSchema.Type
+export type FilePerson = typeof FilePersonSchema.Type
+export type FileNote = typeof FileNoteSchema.Type
+export type FileReminder = typeof FileReminderSchema.Type

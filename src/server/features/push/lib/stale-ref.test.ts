@@ -1,4 +1,4 @@
-import { test, expect } from "vitest"
+import { test, expect } from "bun:test"
 import { isStaleRef } from "./stale-ref"
 
 test("isStaleRef keeps refs synced within 30 days or with a reminder due today or later", () => {

@@ -1,8 +1,6 @@
-import { messages, translate } from "@ccssmnn/intl"
-
 export { baseServerMessages, deServerMessages }
 
-let baseServerMessages = messages({
+let baseServerMessages = {
 	"server.push.test-title": "Test Notification",
 	"server.push.test-body":
 		"This is a test push notification. Your device is configured correctly! 🚀",
@@ -18,9 +16,9 @@ let baseServerMessages = messages({
 	"server.error.deviceNotInList": "the device is not in the device list.",
 	"server.error.failedToSendNotification":
 		"Failed to send notification to the Push Notification Server.",
-})
+}
 
-let deServerMessages = translate(baseServerMessages, {
+let deServerMessages: typeof baseServerMessages = {
 	"server.push.test-title": "Test-Benachrichtigung",
 	"server.push.test-body":
 		"Das ist eine Test-Push-Benachrichtigung. Dein Gerät ist korrekt konfiguriert!",
@@ -36,4 +34,4 @@ let deServerMessages = translate(baseServerMessages, {
 	"server.error.deviceNotInList": "Das Gerät ist nicht in der Geräteliste.",
 	"server.error.failedToSendNotification":
 		"Benachrichtigung konnte nicht an den Push-Benachrichtigungsserver gesendet werden.",
-})
+}

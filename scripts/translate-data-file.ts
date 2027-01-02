@@ -1,7 +1,7 @@
-import { createAI } from "agents/models/ai-sdk"
-import { generateText, Output } from "ai"
+import { Effect, Schema } from "effect"
+import { LanguageModel } from "effect/ai"
+import { workersAI } from "../src/server/lib/workers-ai"
 import { readFile, writeFile } from "fs/promises"
-import { z } from "zod"
 import {
 	FileDataSchema,
 	type FileData,
@@ -11,6 +11,7 @@ import {
 } from "../src/app/features/settings/lib/data-file-schema"
 
 export { translateDataFile }
+type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 
 async function translateDataFile(
 	inputPath: string,
@@ -18,7 +19,7 @@ async function translateDataFile(
 	targetLanguage: string,
 ) {
 	let fileContent = await readFile(inputPath, "utf-8")
-	let data = FileDataSchema.parse(JSON.parse(fileContent))
+	let data = Schema.decodeUnknownSync(FileDataSchema)(JSON.parse(fileContent))
 
 	let entries = extractTranslatableEntries(data)
 	let translations = await translateInBatches(entries, targetLanguage)
@@ -75,8 +76,7 @@ async function translateInBatches(
 	entries: TranslatableEntry[],
 	targetLanguage: string,
 ): Promise<Map<string, string>> {
-	let workersAI = createAI({
-		collectLog: false,
+	let model = workersAI({
 		accountId: process.env.CLOUDFLARE_ACCOUNT_ID!,
 		apiToken: process.env.CLOUDFLARE_AI_API_TOKEN!,
 	})
@@ -90,27 +90,26 @@ async function translateInBatches(
 			kvObject[`entry_${i}`] = batch[i].text
 		}
 
-		let schemaProperties: Record<string, z.ZodString> = {}
+		let schemaProperties: Record<string, typeof Schema.String> = {}
 		for (let key of Object.keys(kvObject)) {
-			schemaProperties[key] = z.string()
+			schemaProperties[key] = Schema.String
 		}
 
-		let result = await generateText({
-			model: workersAI("@cf/deepseek-ai/deepseek-v4.1-flash-1017"),
-			output: Output.object({
-				schema: z.object({
-					translations: z.object(schemaProperties),
+		let result = await Effect.runPromise(
+			LanguageModel.generateObject({
+				schema: Schema.Struct({
+					translations: Schema.Struct(schemaProperties),
 				}),
-			}),
-			prompt: `Translate the following texts to ${targetLanguage}. Return a JSON object with the same keys, but with translated values. Preserve the tone and meaning.
+				prompt: `Translate the following texts to ${targetLanguage}. Return a JSON object with the same keys, but with translated values. Preserve the tone and meaning.
 
 Input:
 ${JSON.stringify(kvObject, null, 2)}`,
-		})
+			}).pipe(Effect.provide(model)),
+		)
 
 		for (let i = 0; i < batch.length; i++) {
 			let key = createEntryKey(batch[i])
-			let translatedText = result.output?.translations[`entry_${i}`]
+			let translatedText = result.value.translations[`entry_${i}`]
 			if (translatedText) {
 				translations.set(key, translatedText)
 			}
@@ -127,7 +126,7 @@ function applyTranslations(
 	let translatedData: FileData = {
 		...data,
 		people: data.people.map((person, personIndex) => {
-			let translatedPerson: FilePerson = { ...person }
+			let translatedPerson: Mutable<FilePerson> = { ...person }
 
 			let summaryKey = createEntryKey({
 				type: "person-summary",
@@ -146,7 +145,7 @@ function applyTranslations(
 						noteIndex,
 						text: "",
 					})
-					let translatedNote: FileNote = { ...note }
+					let translatedNote: Mutable<FileNote> = { ...note }
 					if (translations.has(noteKey)) {
 						translatedNote.content = translations.get(noteKey)!
 					}
@@ -163,7 +162,7 @@ function applyTranslations(
 							reminderIndex,
 							text: "",
 						})
-						let translatedReminder: FileReminder = { ...reminder }
+						let translatedReminder: Mutable<FileReminder> = { ...reminder }
 						if (translations.has(reminderKey)) {
 							translatedReminder.text = translations.get(reminderKey)!
 						}
@@ -224,7 +223,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 
 	if (!inputPath || !outputPath || !targetLanguage) {
 		console.error(
-			"Usage: tsx translate-data-file.ts <input-path> <output-path> <target-language>",
+			"Usage: bun translate-data-file.ts <input-path> <output-path> <target-language>",
 		)
 		process.exit(1)
 	}

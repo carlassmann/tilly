@@ -1,25 +1,18 @@
-import type { LanguageModelUsage } from "ai"
 import { updateUsage } from "#server/lib/chat-usage"
+import { Effect } from "effect"
 
 export { recordUsage }
 
 async function recordUsage(
 	user: { id: string; unsafeMetadata: Record<string, unknown> },
 	worker: Parameters<typeof updateUsage>[1],
-	usage: LanguageModelUsage,
+	usage: Parameters<typeof updateUsage>[2],
 ) {
-	let inputTokens = usage.inputTokens ?? 0
-	let cachedTokens = usage.inputTokenDetails.cacheReadTokens ?? 0
-	let outputTokens = usage.outputTokens ?? 0
-
-	let result = await updateUsage(user, worker, {
-		inputTokens,
-		cachedTokens,
-		outputTokens,
-	})
-
-	result.match({
-		ok: () => {},
-		err: e => console.error(`[Chat] Usage update failed: ${e.message}`),
-	})
+	await Effect.runPromise(
+		updateUsage(user, worker, usage).pipe(
+			Effect.catch(e =>
+				Effect.logError(`[Chat] Usage update failed: ${e.message}`),
+			),
+		),
+	)
 }

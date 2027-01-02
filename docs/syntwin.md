@@ -1,6 +1,6 @@
 # Syntwin integration
 
-The website loads Carl's Syntwin through `src/shared/ui/syntwin-embed.astro`. The app loads it through `src/app/components/syntwin-guide.tsx` once the account locale is known. The script stays outside the React router. Syntwin restores the conversation across full page loads on the same origin.
+The website loads Carl's Syntwin through `src/main.ts`. The app loads it through `src/app/client/guide.ts` once Jazz supplies the account locale. Syntwin restores the conversation across full page loads on the same origin.
 
 Both scripts set `data-context` to identify website exploration or in-app help. The attribute contains no account or journal data. Syntwin manages the greeting and conversation behavior.
 
@@ -14,7 +14,7 @@ The website has a CTA below the hero and a floating launcher. Fresh app visits o
 
 Room instructions, knowledge sources, source access, notifications and test mode are managed in Syntwin. Edit them there. This repository documents the integration and Tilly's product behavior.
 
-`PUBLIC_SYNTWIN_ROOM_ID` defaults to Carl's Tilly room. Set it to another room for your own deployment. Set `PUBLIC_SYNTWIN_ENABLED=false` to disable the script, website CTA and Settings Help section. An empty room ID is not an off switch: Astro treats empty environment variables as unset and restores the default. No Syntwin secret belongs in Tilly.
+`PUBLIC_SYNTWIN_ROOM_ID` defaults to Carl's Tilly room. Set it to another room for your own deployment. Set `PUBLIC_SYNTWIN_ENABLED=false` to disable the script, website CTA and Settings Help section. No Syntwin secret belongs in Tilly.
 
 Launcher appearance, interaction modes and page permissions come from the room's Omny settings. The embed starts in the page's language and retains the conversation language across navigation. The room's operator privacy notice points to https://tilly.social/en/privacy.
 

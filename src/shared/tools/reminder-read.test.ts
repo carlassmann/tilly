@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "vitest"
+import { beforeEach, describe, expect, test } from "bun:test"
 import type { co } from "jazz-tools"
 import { UserAccount } from "#shared/schema/user"
 import { listReminders } from "#shared/tools/reminder-read"
@@ -163,7 +163,7 @@ type ListedReminder = Awaited<
 	ReturnType<typeof listReminders>
 >["reminders"][number]
 
-function summarize(reminders: ListedReminder[]) {
+function summarize(reminders: readonly ListedReminder[]) {
 	return reminders.map(
 		r =>
 			`${r.person.name}: ${r.text} · ${r.dueAtDate}${r.done ? " · done" : ""}`,

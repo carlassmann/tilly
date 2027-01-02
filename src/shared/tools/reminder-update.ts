@@ -1,5 +1,5 @@
-import { format, parse, addDays, addWeeks, addMonths, addYears } from "date-fns"
-import { z } from "zod"
+import { DateTime } from "effect"
+import { Schema as S } from "effect"
 import { co } from "jazz-tools"
 import { Person, Reminder } from "#shared/schema/user"
 import {
@@ -12,26 +12,31 @@ import { reminderCurrent } from "#shared/tools/reminder-create"
 
 export { updateReminder, createUpdateReminderTool, createRemoveReminderTool }
 
-type ReminderCurrent = z.infer<typeof reminderCurrent>
+type ReminderCurrent = typeof reminderCurrent.Type
 
-let repeatSchema = z.object({
-	interval: z.number().min(1),
-	unit: z.enum(["day", "week", "month", "year"]),
+let repeatSchema = S.Struct({
+	interval: S.Finite.check(S.isGreaterThanOrEqualTo(1)),
+	unit: S.Literals(["day", "week", "month", "year"]),
 })
 
-let updateReminderInput = z.object({
-	personId: z.string().describe("The person's ID who owns the reminder"),
-	reminderId: z.string().describe("The reminder's ID"),
-	text: z.string().optional().describe("The new reminder text"),
-	dueAtDate: z
-		.string()
-		.optional()
-		.describe("New due date as a date string (e.g., '2025-07-18')"),
-	repeat: repeatSchema.optional().describe("New repeat configuration"),
-	done: z.boolean().optional().describe("Mark reminder as done/undone"),
+let updateReminderInput = S.Struct({
+	personId: S.String.annotate({
+		description: "The person's ID who owns the reminder",
+	}),
+	reminderId: S.String.annotate({ description: "The reminder's ID" }),
+	text: S.optional(S.String).annotate({ description: "The new reminder text" }),
+	dueAtDate: S.optional(S.String).annotate({
+		description: "New due date as a date string (e.g., '2025-07-18')",
+	}),
+	repeat: S.optional(repeatSchema).annotate({
+		description: "New repeat configuration",
+	}),
+	done: S.optional(S.Boolean).annotate({
+		description: "Mark reminder as done/undone",
+	}),
 })
 
-type UpdateReminderInput = z.infer<typeof updateReminderInput> & {
+type UpdateReminderInput = typeof updateReminderInput.Type & {
 	deletedAt?: Date | undefined
 }
 
@@ -158,28 +163,10 @@ function calculateNextDueDate(reminder: co.loaded<typeof Reminder>): {
 } {
 	if (!reminder.repeat) return { nextDueAtDate: reminder.dueAtDate || "" }
 
-	let currentDueDate = parse(reminder.dueAtDate, "yyyy-MM-dd", new Date())
-	let { interval, unit } = reminder.repeat
-
-	let nextDueDate: Date
-	switch (unit) {
-		case "day":
-			nextDueDate = addDays(currentDueDate, interval)
-			break
-		case "week":
-			nextDueDate = addWeeks(currentDueDate, interval)
-			break
-		case "month":
-			nextDueDate = addMonths(currentDueDate, interval)
-			break
-		case "year":
-			nextDueDate = addYears(currentDueDate, interval)
-			break
-		default:
-			nextDueDate = addDays(currentDueDate, interval)
-	}
-
-	return { nextDueAtDate: format(nextDueDate, "yyyy-MM-dd") }
+	const { interval, unit } = reminder.repeat
+	const date = DateTime.makeUnsafe(reminder.dueAtDate)
+	const next = DateTime.add(date, { [unit + "s"]: interval })
+	return { nextDueAtDate: DateTime.formatIsoDate(next) }
 }
 
 let errors = {
@@ -187,7 +174,7 @@ let errors = {
 	REMINDER_NOT_FOUND: "reminder not found",
 } as const
 
-let createUpdateReminderTool = defineTool({
+let createUpdateReminderTool = defineTool("updateReminder", {
 	description:
 		"Update a reminder's text, due date, repeat settings, or done status",
 	input: updateReminderInput,
@@ -195,12 +182,14 @@ let createUpdateReminderTool = defineTool({
 	serverOp: updateReminder,
 })
 
-let removeReminderInput = z.object({
-	personId: z.string().describe("The person's ID who owns the reminder"),
-	reminderId: z.string().describe("The reminder's ID to remove"),
+let removeReminderInput = S.Struct({
+	personId: S.String.annotate({
+		description: "The person's ID who owns the reminder",
+	}),
+	reminderId: S.String.annotate({ description: "The reminder's ID to remove" }),
 })
 
-let createRemoveReminderTool = defineTool({
+let createRemoveReminderTool = defineTool("removeReminder", {
 	description: "Remove a reminder from a person",
 	input: removeReminderInput,
 	output: updatedSchema(reminderCurrent),

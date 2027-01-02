@@ -1,8 +1,9 @@
 ---
-layout: ../../www/layouts/LegalPageLayout.astro
-title: "Datenschutzerklärung"
-description: "Datenschutzerklärung und Informationen zum Datenschutz für Tilly-Nutzer."
-locale: "de"
+{
+  "title": "Datenschutzerklärung",
+  "description": "Datenschutzerklärung und Informationen zum Datenschutz für Tilly-Nutzer.",
+  "locale": "de"
+}
 ---
 
 # Datenschutzerklärung

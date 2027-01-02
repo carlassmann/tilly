@@ -1,11 +1,9 @@
-import { beforeEach, describe, expect, test, vi } from "vitest"
-import { CRON_SECRET } from "astro:env/server"
-import { Hono } from "hono"
+import { beforeEach, describe, expect, test, vi } from "bun:test"
+import { CRON_SECRET } from "#server/env"
+import { HttpRouter } from "effect/http"
 import { createJazzTestAccount, setupJazzTestSync } from "jazz-tools/testing"
 import { ServerAccount } from "#shared/schema/server"
-import { cronDeliveryApp } from "./cron-delivery"
-import { pushRegisterApp } from "./register"
-import { testNotificationApp } from "./test-notification"
+import { pushRoutes } from "./push"
 
 let workerHolder = vi.hoisted(() => ({ worker: null as unknown }))
 
@@ -15,24 +13,21 @@ vi.mock("#server/lib/utils", async importOriginal => ({
 }))
 
 vi.mock("../operations/deliver-notifications", async () => {
-	let { Result } = await import("better-result")
+	let { Effect } = await import("effect")
 	return {
-		deliverNotifications: vi.fn(async () =>
-			Result.ok({ message: "ok", results: [] }),
+		deliverNotifications: vi.fn(() =>
+			Effect.succeed({ message: "ok", results: [] }),
 		),
 	}
 })
 
-// Regression test for the /push mount composition in src/server/main.ts:
-// multiple apps share the /push mount path, so middleware registered with
-// `use("*")` in one app would run for every other app's routes. The cron
-// endpoint must be reachable with only the bearer secret — a cron job
-// cannot provide Jazz auth.
+// The HTTP cron endpoint accepts a bearer secret. Device routes require Jazz.
 describe("push route composition", () => {
-	let app = new Hono()
-		.route("/push", testNotificationApp)
-		.route("/push", cronDeliveryApp)
-		.route("/push", pushRegisterApp)
+	let router = HttpRouter.toWebHandler(pushRoutes, { disableLogger: true })
+	let app = {
+		request: (path: string, init: RequestInit) =>
+			router.handler(new Request(`https://tilly.social/api${path}`, init)),
+	}
 
 	beforeEach(async () => {
 		await setupJazzTestSync()

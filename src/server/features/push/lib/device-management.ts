@@ -1,4 +1,4 @@
-import { Result } from "better-result"
+import { Effect } from "effect"
 import { UserAccount } from "#shared/schema/user"
 import type { co, ResolveQuery } from "jazz-tools"
 import { NotFound } from "#server/lib/errors"
@@ -51,9 +51,9 @@ function findDeviceByEndpoint(
 	let devices = getEnabledDevices(notificationSettings)
 	let device = devices.find(d => d.endpoint === endpoint)
 	if (!device) {
-		return Result.err(new NotFound({ message: "Device not found" }))
+		return Effect.fail(new NotFound({ message: "Device not found" }))
 	}
-	return Result.ok(device)
+	return Effect.succeed(device)
 }
 
 function markAsDelivered(

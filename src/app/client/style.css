@@ -1,0 +1,236 @@
+.tilly {
+	& input[type="checkbox"] {
+		display: inline-block;
+		width: 1.2rem;
+		height: 1.2rem;
+		margin: 0.75rem;
+		vertical-align: middle;
+		accent-color: var(--primary);
+	}
+	& img.initial {
+		object-fit: cover;
+	}
+	& .photo {
+		border-radius: 0.8rem;
+		margin-block: 0.6rem;
+		max-height: 70vh;
+		object-fit: contain;
+	}
+	max-width: 46rem;
+	margin: auto;
+	padding: max(1.25rem, env(safe-area-inset-top)) 1rem
+		calc(6rem + env(safe-area-inset-bottom));
+	user-select: text;
+	& header,
+	& .row,
+	& nav,
+	& .filters {
+		display: flex;
+		gap: 0.45rem;
+		align-items: center;
+		justify-content: space-between;
+	}
+	& header {
+		margin-bottom: 1.75rem;
+		font-size: 1.3rem;
+		letter-spacing: -0.04em;
+	}
+	& header img {
+		width: 2rem;
+		border-radius: 0.5rem;
+	}
+	& small {
+		display: block;
+		color: var(--muted-foreground);
+		font-size: 0.875rem;
+		letter-spacing: normal;
+	}
+	& header small {
+		margin-left: auto;
+	}
+	& nav {
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		background: var(--background);
+		padding: 0.5rem 0;
+		border-block: 1px solid var(--border);
+		margin-bottom: 1.5rem;
+	}
+	& button,
+	& a {
+		cursor: pointer;
+		font-weight: 550;
+		font-size: 0.925rem;
+		padding: 0.65rem 0.85rem;
+		border-radius: 0.8rem;
+		min-height: 44px;
+		touch-action: manipulation;
+	}
+	& button:disabled {
+		opacity: 0.55;
+	}
+	& button:hover,
+	& .current {
+		background: var(--muted);
+	}
+	& .current,
+	& a {
+		color: color-mix(in oklch, var(--primary), var(--foreground) 25%);
+	}
+	& a {
+		text-decoration: underline;
+	}
+	& .primary {
+		background: #10756e;
+		color: white;
+	}
+	& .error,
+	& .danger,
+	& .due {
+		color: var(--destructive);
+	}
+	& .notice,
+	& .error {
+		overflow-wrap: anywhere;
+		padding: 1rem;
+		background: var(--muted);
+		border-radius: 0.8rem;
+	}
+	& h1 {
+		font-size: clamp(1.55rem, 4vw, 2.1rem);
+		letter-spacing: -0.05em;
+		font-weight: 650;
+		overflow-wrap: anywhere;
+	}
+	& h2 {
+		font-weight: 600;
+	}
+	& .welcome {
+		margin: 14vh auto;
+		max-width: 28rem;
+		text-align: center;
+		text-wrap: balance;
+	}
+	& .welcome p {
+		margin: 1rem 0 2rem;
+		line-height: 1.7;
+	}
+	& .person {
+		padding-bottom: 1rem;
+		border-bottom: 1px solid var(--border);
+		margin-bottom: 1rem;
+	}
+	& .row {
+		margin: 1rem 0;
+	}
+	& .row .primary {
+		margin-left: auto;
+	}
+	& .filters {
+		justify-content: start;
+		flex-wrap: wrap;
+		margin-bottom: 0.75rem;
+	}
+	& .panel {
+		padding: 1.25rem;
+		border: 1px solid var(--border);
+		border-radius: 1.2rem;
+		margin: 1rem auto;
+	}
+	& label {
+		display: block;
+		font-weight: 550;
+		font-size: 0.9rem;
+	}
+	& input,
+	& select,
+	& textarea {
+		display: block;
+		width: 100%;
+		min-width: 0;
+		background: var(--muted);
+		padding: 0.85rem 1rem;
+		border-radius: 0.8rem;
+		margin: 0.5rem 0 1rem;
+		font-weight: 400;
+		font-size: 1rem;
+	}
+	& textarea {
+		min-height: 8rem;
+	}
+	& article {
+		border-top: 1px solid var(--border);
+		padding: 0.3rem 0;
+	}
+	& .entry {
+		width: 100%;
+		text-align: left;
+		display: flex;
+		gap: 0.9rem;
+		align-items: center;
+		font-size: 1rem;
+		font-weight: 400;
+		padding: 0.85rem 0.5rem;
+	}
+	& .initial {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 2.8rem;
+		height: 2.8rem;
+		border-radius: 50%;
+		background: color-mix(in oklch, var(--primary) 16%, var(--background));
+		font-weight: 600;
+	}
+	& .preview {
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	& .full,
+	& p,
+	& .preview {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	& .full {
+		display: block;
+	}
+	& .initial + span .preview,
+	& .empty {
+		color: var(--muted-foreground);
+		font-size: 0.925rem;
+	}
+	& .empty {
+		text-align: center;
+		padding: 3rem 0;
+	}
+	& .reply,
+	& .mine {
+		padding: 1rem;
+		margin: 1rem 0;
+		max-width: 90%;
+		border-radius: 1rem;
+	}
+	& .mine {
+		margin-left: auto;
+		background: var(--muted);
+	}
+	@media (max-width: 640px) {
+		& nav {
+			position: fixed;
+			inset: auto 0 0;
+			margin: 0;
+			padding: 0.4rem 0.25rem max(0.5rem, env(safe-area-inset-bottom));
+			gap: 0;
+			overflow: auto;
+		}
+		& nav button {
+			flex: 1;
+			padding: 0.6rem 0.25rem;
+			font-size: clamp(0.65rem, 2.85vw, 0.875rem);
+		}
+	}
+}

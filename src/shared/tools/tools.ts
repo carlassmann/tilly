@@ -11,51 +11,69 @@ import {
 	createRemoveReminderTool,
 } from "./reminder-update"
 import { userQuestionTool } from "./user-question"
-import type { InferUITools, UIMessage } from "ai"
-import { z } from "zod"
-import type { Loaded } from "jazz-tools"
-import type { UserAccount } from "#shared/schema/user"
+import { Effect } from "effect"
+import { Toolkit, type Tool } from "effect/ai"
+import type { Worker } from "./define-tool"
 
-export let clientTools = {
-	createPerson: createPersonTool,
-	userQuestion: userQuestionTool,
-} as const
+const toolkit = Toolkit.make(
+	createPersonTool,
+	userQuestionTool,
+	createListPeopleTool.tool,
+	createGetPersonDetailsTool.tool,
+	createUpdatePersonTool.tool,
+	createDeletePersonTool.tool,
+	createListNotesTool.tool,
+	createAddNoteTool.tool,
+	createEditNoteTool.tool,
+	createDeleteNoteTool.tool,
+	createListRemindersTool.tool,
+	createAddReminderTool.tool,
+	createUpdateReminderTool.tool,
+	createRemoveReminderTool.tool,
+)
 
-export function createServerTools(worker: Loaded<typeof UserAccount>) {
-	return {
-		listPeople: createListPeopleTool(worker),
-		getPersonDetails: createGetPersonDetailsTool(worker),
-		updatePerson: createUpdatePersonTool(worker),
-		deletePerson: createDeletePersonTool(worker),
-		listNotes: createListNotesTool(worker),
-		addNote: createAddNoteTool(worker),
-		editNote: createEditNoteTool(worker),
-		deleteNote: createDeleteNoteTool(worker),
-		listReminders: createListRemindersTool(worker),
-		addReminder: createAddReminderTool(worker),
-		updateReminder: createUpdateReminderTool(worker),
-		removeReminder: createRemoveReminderTool(worker),
-	}
+export function createServerTools(worker: Worker) {
+	return toolkit.pipe(
+		Effect.provide(
+			toolkit.toLayer({
+				listPeople: createListPeopleTool.execute(worker),
+				getPersonDetails: createGetPersonDetailsTool.execute(worker),
+				updatePerson: createUpdatePersonTool.execute(worker),
+				deletePerson: createDeletePersonTool.execute(worker),
+				listNotes: createListNotesTool.execute(worker),
+				addNote: createAddNoteTool.execute(worker),
+				editNote: createEditNoteTool.execute(worker),
+				deleteNote: createDeleteNoteTool.execute(worker),
+				listReminders: createListRemindersTool.execute(worker),
+				addReminder: createAddReminderTool.execute(worker),
+				updateReminder: createUpdateReminderTool.execute(worker),
+				removeReminder: createRemoveReminderTool.execute(worker),
+			}),
+		),
+	)
 }
 
-export const messageMetadataSchema = z.object({
-	timezone: z.string(),
-	locale: z.string(),
-	userName: z.string(),
-	timestamp: z.number(),
-})
-
-export type MessageMetadata = z.infer<typeof messageMetadataSchema>
-
-// Type for addToolResult function from AI SDK
-export type AddToolResultFunction = (args: {
-	tool: string
-	toolCallId: string
-	output: unknown
-}) => void
-
-export type ToolSet = typeof clientTools & ReturnType<typeof createServerTools>
-export type MyTools = InferUITools<ToolSet>
-
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
-export type TillyUIMessage = UIMessage<MessageMetadata, {}, MyTools>
+export type MessageMetadata = {
+	timezone: string
+	locale: string
+	userName: string
+	timestamp: number
+}
+export type ToolSet = typeof toolkit.tools
+// Keep the version-one Jazz wire format independent of the model provider.
+type ToolPart = {
+	[K in keyof ToolSet]: {
+		type: `tool-${K}`
+		toolName?: K
+		toolCallId: string
+		input: Tool.Parameters<ToolSet[K]>
+		state: "input-available" | "output-available"
+		output?: unknown
+	}
+}[keyof ToolSet]
+export type TillyUIMessage = {
+	id: string
+	role: "assistant" | "user"
+	metadata?: MessageMetadata
+	parts: Array<{ type: "text"; text: string } | ToolPart>
+}

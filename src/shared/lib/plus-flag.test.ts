@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "bun:test"
 import { hasPlusFlag } from "./plus-flag"
 
 describe("hasPlusFlag", () => {

@@ -1,4 +1,4 @@
-import { z } from "zod"
+import { Schema as S } from "effect"
 import { co, type ResolveQuery } from "jazz-tools"
 import { createImage } from "jazz-tools/media"
 import { Person, UserAccountRoot } from "#shared/schema/user"
@@ -13,15 +13,17 @@ import { personSummaryGuidance } from "#shared/tools/person-summary-guidance"
 
 export { updatePerson, createUpdatePersonTool, createDeletePersonTool }
 
-type PersonCurrent = z.infer<typeof personCurrent>
+type PersonCurrent = typeof personCurrent.Type
 
-let updatePersonInput = z.object({
-	personId: z.string().describe("The person's ID"),
-	name: z.string().optional().describe("The person's new name"),
-	summary: z.string().optional().describe(personSummaryGuidance),
+let updatePersonInput = S.Struct({
+	personId: S.String.annotate({ description: "The person's ID" }),
+	name: S.optional(S.String).annotate({ description: "The person's new name" }),
+	summary: S.optional(S.String).annotate({
+		description: personSummaryGuidance,
+	}),
 })
 
-type UpdatePersonInput = z.infer<typeof updatePersonInput> & {
+type UpdatePersonInput = typeof updatePersonInput.Type & {
 	deletedAt?: Date | undefined
 	avatarFile?: File | null
 }
@@ -119,7 +121,7 @@ let errors = {
 	PERSON_NOT_FOUND: "person not found",
 } as const
 
-let createUpdatePersonTool = defineTool({
+let createUpdatePersonTool = defineTool("updatePerson", {
 	description:
 		"Update a person's name and/or summary. Can also restore deleted people by updating their information.",
 	input: updatePersonInput,
@@ -127,11 +129,11 @@ let createUpdatePersonTool = defineTool({
 	serverOp: updatePerson,
 })
 
-let deletePersonInput = z.object({
-	personId: z.string().describe("The person's ID to delete"),
+let deletePersonInput = S.Struct({
+	personId: S.String.annotate({ description: "The person's ID to delete" }),
 })
 
-let createDeletePersonTool = defineTool({
+let createDeletePersonTool = defineTool("deletePerson", {
 	description:
 		"Delete a person from the CRM by marking them as deleted (soft delete). Use updatePerson to restore deleted people.",
 	input: deletePersonInput,

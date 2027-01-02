@@ -7,26 +7,16 @@
 3. Main functions/components
 4. Helpers, handlers, types, constants at bottom
 
-## Component Modules (.tsx)
+## Effect UI (`src/app/client`)
 
-- Extract business logic to module-scope handler functions
-- Keep components focused on UI state and rendering
-- Custom hooks after components, before handlers
+- Define state and messages in `model.ts`. Keep state transitions pure.
+- Render the model in `view.ts`. Events send messages to the component in `main.ts`.
+- Acquire browser resources in `runtime.ts`. Release them when their scope closes.
+- Keep Jazz objects out of the model. `jazz.ts` reads snapshots and writes through the same tools the assistant uses.
 
-```ts
-import { Button } from "#shared/ui/button"
+## Website (`src/www`)
 
-export { NoteListItem }
-
-function NoteListItem({ note }) {
-  let [open, setOpen] = useState(false)
-  return <Button onClick={() => handleEdit(note.id)}>Edit</Button>
-}
-
-async function handleEdit(noteId: string) {
-  // Business logic here
-}
-```
+Keep the localized landing page copy in `en.json` and `de.json`. `site.ts` renders the site with Effect UI on the build machine. Browser code starts in `src/main.ts`, which loads the app, demo or website behavior for the current page.
 
 ## Tool/API Modules (.ts)
 

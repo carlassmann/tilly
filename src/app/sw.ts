@@ -16,18 +16,10 @@
  *    - No match → clear stale cache, suppress notification
  */
 
-import { setCacheNameDetails } from "workbox-core"
-import {
-	cleanupOutdatedCaches,
-	createHandlerBoundToURL,
-	precacheAndRoute,
-} from "workbox-precaching"
-import { registerRoute, NavigationRoute } from "workbox-routing"
-
-declare let self: ServiceWorkerGlobalScope & {
-	__WB_MANIFEST: Array<{ url: string; revision?: string }>
-}
-
+import { countDueReminders, interpolateCount } from "./sw-utils"
+declare let self: ServiceWorkerGlobalScope
+declare const PRECACHE: string[]
+declare const RELEASE: string
 type ReminderData = { id: string; dueAtDate: string }
 
 type MessageEventData =
@@ -56,18 +48,39 @@ type NotificationPayload = {
 let sw = self
 let REMINDERS_CACHE = "tilly-reminders-v1"
 
-// Workbox's default is precache-v2. A new name refetches the manifest and icons
-// that older service workers precached as HTML, and cleanup drops the old cache.
-setCacheNameDetails({ precache: "precache-v3" })
-cleanupOutdatedCaches()
-precacheAndRoute(self.__WB_MANIFEST)
-
-// Serve precached /app for all /app/* navigations (offline-first SPA)
-registerRoute(
-	new NavigationRoute(createHandlerBoundToURL("/app"), {
-		allowlist: [/^\/app(\/|$)/],
-	}),
-)
+sw.addEventListener("install", event => {
+	event.waitUntil(caches.open(RELEASE).then(cache => cache.addAll(PRECACHE)))
+})
+sw.addEventListener("activate", event => {
+	event.waitUntil(
+		(async () => {
+			for (const key of await caches.keys()) {
+				if (
+					key !== RELEASE &&
+					(key.startsWith("tilly-shell-") ||
+						key.startsWith("workbox-precache-"))
+				)
+					await caches.delete(key)
+			}
+			await sw.clients.claim()
+		})(),
+	)
+})
+sw.addEventListener("fetch", event => {
+	const request = event.request
+	const url = new URL(request.url)
+	if (request.method !== "GET" || url.origin !== sw.location.origin) return
+	const path =
+		request.mode === "navigate" && /^\/app(\/|$)/.test(url.pathname)
+			? "/app/"
+			: url.pathname
+	if (!PRECACHE.includes(path)) return
+	event.respondWith(
+		caches
+			.open(RELEASE)
+			.then(async cache => (await cache.match(path)) ?? fetch(request)),
+	)
+})
 
 sw.addEventListener("message", event => {
 	let data = parseMessageEventData(event.data)
@@ -126,7 +139,7 @@ async function validateAuthAndShowNotification(
 		return
 	}
 
-	let count = getDueReminderCount(cached.reminders, cached.todayStr)
+	let count = countDueReminders(cached.reminders, cached.todayStr)
 	if (isReminderNotification(notificationData) && count === 0) {
 		return
 	}
@@ -152,8 +165,8 @@ async function showNotification(
 		count === 1
 			? (notificationData.titleOne ?? notificationData.title ?? "")
 			: (notificationData.titleMany ?? notificationData.title ?? "")
-	let title = titleTemplate.replace("{count}", String(count))
-	let body = notificationData.body.replace("{count}", String(count))
+	let title = interpolateCount(titleTemplate, count)
+	let body = interpolateCount(notificationData.body, count)
 
 	await sw.registration.showNotification(title, {
 		body,
@@ -357,17 +370,6 @@ async function getRemindersFromCache(
 	} catch {
 		return null
 	}
-}
-
-function getDueReminderCount(
-	reminders: ReminderData[],
-	todayStr: string,
-): number {
-	let count = 0
-	for (let r of reminders) {
-		if (r.dueAtDate <= todayStr) count++
-	}
-	return count
 }
 
 async function isUserOnPage(targetUrl?: string): Promise<boolean> {

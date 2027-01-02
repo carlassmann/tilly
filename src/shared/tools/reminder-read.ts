@@ -1,65 +1,58 @@
-import { z } from "zod"
+import { Schema as S } from "effect"
 import type { co } from "jazz-tools"
 import { isDeleted, Person, Reminder } from "#shared/schema/user"
 import { defineTool, type Worker } from "#shared/tools/define-tool"
 
 export { listReminders, createListRemindersTool }
 
-let repeatSchema = z.object({
-	interval: z.number().min(1),
-	unit: z.enum(["day", "week", "month", "year"]),
+let repeatSchema = S.Struct({
+	interval: S.Finite.check(S.isGreaterThanOrEqualTo(1)),
+	unit: S.Literals(["day", "week", "month", "year"]),
 })
 
-let reminderSummary = z.object({
-	id: z.string(),
-	text: z.string(),
-	dueAtDate: z.string(),
-	repeat: repeatSchema.optional(),
-	done: z.boolean(),
-	createdAt: z.string(),
-	updatedAt: z.string(),
-	person: z.object({
-		id: z.string(),
-		name: z.string(),
+let reminderSummary = S.Struct({
+	id: S.String,
+	text: S.String,
+	dueAtDate: S.String,
+	repeat: S.optional(repeatSchema),
+	done: S.Boolean,
+	createdAt: S.String,
+	updatedAt: S.String,
+	person: S.Struct({
+		id: S.String,
+		name: S.String,
 	}),
 })
 
-let listRemindersInput = z.object({
-	searchQuery: z
-		.string()
-		.optional()
-		.describe(
+let listRemindersInput = S.Struct({
+	searchQuery: S.optional(S.String).annotate({
+		description:
 			"Optional search query to filter reminders by text or person name",
-		),
-	dueOnly: z
-		.boolean()
-		.optional()
-		.describe("If true, only show reminders that are due now or overdue"),
-	includeDeleted: z
-		.boolean()
-		.optional()
-		.default(false)
-		.describe("Include deleted reminders in results"),
-	includeDone: z
-		.boolean()
-		.optional()
-		.default(false)
-		.describe("Include completed reminders in results"),
+	}),
+	dueOnly: S.optional(S.Boolean).annotate({
+		description: "If true, only show reminders that are due now or overdue",
+	}),
+	includeDeleted: S.optional(S.Boolean).annotate({
+		description: "Include deleted reminders in results",
+	}),
+	includeDone: S.optional(S.Boolean).annotate({
+		description: "Include completed reminders in results",
+	}),
 })
 
-let listRemindersOutput = z.object({
-	operation: z.literal("list"),
-	reminders: z.array(reminderSummary),
-	totalCount: z.number(),
-	filteredCount: z.number(),
-	searchQuery: z.string().optional(),
-	dueOnly: z.boolean().optional(),
+let listRemindersOutput = S.Struct({
+	operation: S.Literal("list"),
+	reminders: S.Array(reminderSummary),
+	totalCount: S.Finite,
+	filteredCount: S.Finite,
+	searchQuery: S.optional(S.String),
+	dueOnly: S.optional(S.Boolean),
 })
 
 async function listReminders(
 	worker: Worker,
-	input: z.infer<typeof listRemindersInput>,
-): Promise<z.infer<typeof listRemindersOutput>> {
+	input: typeof listRemindersInput.Type,
+): Promise<typeof listRemindersOutput.Type> {
 	let user = await worker.$jazz.ensureLoaded({
 		resolve: {
 			root: {
@@ -147,7 +140,7 @@ async function listReminders(
 	}
 }
 
-let createListRemindersTool = defineTool({
+let createListRemindersTool = defineTool("listReminders", {
 	description:
 		"List all reminders across all people with optional search and due date filtering. By default, only shows undone and undeleted reminders.",
 	input: listRemindersInput,
