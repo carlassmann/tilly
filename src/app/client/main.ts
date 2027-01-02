@@ -2,9 +2,19 @@ import { Effect, Layer } from "effect"
 import { Command, Component } from "effect/ui"
 import { BrowserHost, Html } from "effect/ui/html"
 import { Message, Model, initial, route, update } from "./model"
-import { Attach, Execute, Navigate, browser, open, today } from "./runtime"
+import { Execute, Navigate, browser, open, today } from "./runtime"
 import { view } from "./view"
 import "./style.css"
+
+const dismissLocal = Command.make(
+	"Dismiss local storage notice",
+	{ args: {} },
+	() =>
+		Effect.sync(() => {
+			sessionStorage.setItem("status.signedOut.dismissed", "1")
+			return Message.Top()
+		}),
+)
 
 export function mount(root: HTMLElement) {
 	const program = Effect.gen(function* () {
@@ -19,14 +29,10 @@ export function mount(root: HTMLElement) {
 					initial(route(new URL(location.href)), today(), navigator.onLine),
 				subscriptions: () => [runtime.changes, browser, runtime.upgrades],
 				update: ($, event) => {
-					if (event._tag === "Navigated")
-						return $.evolve(update($.model, event)).run(
-							Command.interrupt(Execute),
-						)
-					if (event._tag === "Files")
-						return $.evolve(update($.model, event)).run(
-							Attach.make({ files: event.files }),
-						)
+					if (event._tag === "DismissLocal")
+						return $.evolve(update($.model, event)).run(dismissLocal.make({}))
+					if (event._tag === "Completed" && event.runId === $.model.runId)
+						event = event.result
 					if (event._tag === "Go")
 						return $.run(
 							Navigate.make({ to: event.to, replace: event.replace }),
@@ -34,22 +40,23 @@ export function mount(root: HTMLElement) {
 					if (event._tag === "Run") {
 						if (!$.model.data || ($.model.busy && event.action._tag !== "Stop"))
 							return $
-						return $.evolve(update($.model, event)).run(
+						let next = update($.model, event)
+						return $.evolve(next).run(
 							Execute.make({
 								action: event.action,
 								account: $.model.data.account,
-							}),
+							}).pipe(
+								Command.map(result =>
+									Message.Completed({ runId: next.runId, result }),
+								),
+							),
 						)
 					}
 					return $.evolve(update($.model, event))
 				},
 				view,
 			})
-			.pipe(
-				Component.provide(
-					Layer.mergeAll(Navigate.layer, runtime.commands, runtime.attach),
-				),
-			)
+			.pipe(Component.provide(Layer.merge(Navigate.layer, runtime.commands)))
 		yield* BrowserHost.mountEffect(Tilly, {}, root, { head: false })
 		document.getElementById("splash")?.remove()
 		yield* Effect.never

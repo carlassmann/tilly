@@ -66,6 +66,7 @@ export function snapshot(
 			deleted: !!p.deletedAt,
 			done: false,
 			updated: p.updatedAt.getTime(),
+			created: p.createdAt.getTime(),
 		})
 		for (const n of [...p.notes, ...(p.inactiveNotes ?? [])]) {
 			if (!n.$isLoaded || seen.has(n.$jazz.id)) continue
@@ -150,27 +151,45 @@ export async function saveList(
 	await addTagToNewlySelectedPeople(changes)
 }
 
+export class StorageUnconfirmed extends Error {}
+
 export async function write(
 	me: Account,
 	a: Extract<Action, { _tag: "Save" | "Delete" | "Complete" | "Pin" }>,
-	files: File[] = [],
 ) {
 	// A reload after navigation must see the write, even without a sync peer.
 	let sync = me.$jazz.raw.core.node.syncManager
 	let writes = sync.trackDirtyCoValues()
+	let created
 	try {
-		return await applyWrite(me, a, files)
-	} finally {
-		await Promise.all(
-			Array.from(writes.done(), id => sync.waitForStorageSync(id)),
-		)
+		created = await applyWrite(me, a)
+	} catch (error) {
+		writes.done()
+		throw error
 	}
+	let timer
+	try {
+		await Promise.race([
+			Promise.all(Array.from(writes.done(), id => sync.waitForStorageSync(id))),
+			new Promise<never>((_, reject) => {
+				timer = setTimeout(reject, 10000)
+			}),
+		])
+	} catch {
+		throw new StorageUnconfirmed(
+			me.root.language === "de"
+				? "Lokales Speichern nicht bestätigt. Lass die App geöffnet und prüfe den Speicherplatz."
+				: "Could not confirm local storage. Keep the app open and check available space.",
+		)
+	} finally {
+		clearTimeout(timer)
+	}
+	return created
 }
 
 async function applyWrite(
 	me: Account,
 	a: Extract<Action, { _tag: "Save" | "Delete" | "Complete" | "Pin" }>,
-	files: File[],
 ) {
 	switch (a._tag) {
 		case "Complete":
@@ -213,6 +232,7 @@ async function applyWrite(
 			}
 		}
 		case "Save": {
+			let files = [...a.draft.attachments]
 			const { id, personId, kind, content, pinned, date, unit, interval } =
 				a.draft
 			if (kind === "person") {

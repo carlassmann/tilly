@@ -129,7 +129,9 @@ export function mountDemo(root: HTMLElement) {
 										"[data-reminder-id]",
 									)) {
 										const swipe = frame.swipe
-										row.style.transform =
+										const front = row.querySelector<HTMLElement>(".front")
+										if (!front) continue
+										front.style.transform =
 											swipe &&
 											row.dataset.reminderId ===
 												world.reminders[swipe.reminder].$jazz.id

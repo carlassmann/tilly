@@ -34,8 +34,15 @@ import {
 	subscribeToPushNotifications,
 } from "../features/settings/lib/push-notifications"
 import { syncRemindersToServiceWorker } from "../lib/service-worker"
-import { Action, Message, route } from "./model"
-import { type Account, resolve, snapshot, write, saveList } from "./jazz"
+import { Action, Message, Outcome, route } from "./model"
+import {
+	type Account,
+	resolve,
+	snapshot,
+	write,
+	saveList,
+	StorageUnconfirmed,
+} from "./jazz"
 import { hasPlusFlag } from "#shared/lib/plus-flag"
 import { chat, resetStaleChat } from "./chat"
 import { cleanupAccount } from "../lib/cleanup"
@@ -59,6 +66,15 @@ export class Navigate extends Command.Service<Navigate>()("tilly/Navigate", {
 	static readonly layer = this.toLayer(
 		Effect.succeed(({ to, replace }) =>
 			Effect.sync(() => {
+				if (!replace && to === location.pathname + location.search) {
+					window.scrollTo({
+						top: 0,
+						behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+							? "instant"
+							: "smooth",
+					})
+					return Message.Top()
+				}
 				if (to === "/app/people") localStorage.setItem("tilly:started", "1")
 				return visit(to, replace)
 			}),
@@ -67,11 +83,7 @@ export class Navigate extends Command.Service<Navigate>()("tilly/Navigate", {
 }
 export class Execute extends Command.Service<Execute>()("tilly/Execute", {
 	args: { action: Action, account: Schema.String },
-	success: Message,
-}) {}
-export class Attach extends Command.Service<Attach>()("tilly/Attach", {
-	args: { files: Schema.Array(Schema.File) },
-	success: Message,
+	success: Outcome,
 }) {}
 
 function events(
@@ -178,15 +190,6 @@ export const open = Effect.gen(function* () {
 		!PUBLIC_ENABLE_PAYWALL ||
 		hasPlusFlag(clerk.user?.publicMetadata) ||
 		!!clerk.session?.checkAuthorization({ plan: "plus" })
-	let uploads: File[] = []
-	const attach = Attach.toLayer(
-		Effect.succeed(({ files }) =>
-			Effect.sync(() => {
-				uploads = files.slice(0, 10)
-				return Message.Attached({ attachments: uploads.map(f => f.name) })
-			}),
-		),
-	)
 	let update = async () => {}
 	const changes = events("jazz", emit => {
 		let cleaned = false
@@ -203,7 +206,17 @@ export const open = Effect.gen(function* () {
 					console.warn("Cleanup failed", error),
 				)
 			}
-			emit(Message.Changed({ data }))
+			emit(
+				Message.Changed({
+					data: {
+						...data,
+						localOnly:
+							connected &&
+							!clerk.user &&
+							sessionStorage.getItem("status.signedOut.dismissed") !== "1",
+					},
+				}),
+			)
 			const assistant = me.root.assistant
 			if (
 				location.pathname === "/app/assistant" &&
@@ -336,14 +349,7 @@ export const open = Effect.gen(function* () {
 					case "Delete":
 					case "Pin":
 					case "Complete": {
-						const created = await write(
-							me,
-							action,
-							action._tag === "Save" && action.draft.attachments.length
-								? uploads
-								: [],
-						)
-						uploads = []
+						const created = await write(me, action)
 						if (created) return Message.Go({ to: `/app/people/${created}` })
 						notice = root.language === "de" ? "Gespeichert" : "Saved"
 						break
@@ -356,17 +362,28 @@ export const open = Effect.gen(function* () {
 						settings?.$jazz.set("notificationTime", action.time)
 						settings?.$jazz.set("timezone", action.timezone)
 						break
-					case "SignIn":
-						if (!connected) throw new Error("Reload when online to sign in.")
+					case "SignUp":
+					case "SignIn": {
+						if (!connected)
+							throw new Error(
+								navigator.onLine
+									? "Sign-in is still connecting. Try again shortly."
+									: "Reload when online to sign in.",
+							)
 						if (location.pathname === "/app/invite") getOrRestoreInviteData()
-						await clerk.redirectToSignIn({
-							signInForceRedirectUrl:
-								location.origin +
-								(location.pathname === "/app/invite"
-									? "/app/invite?signed-in"
-									: "/app/people?signed-in"),
-						})
+						const redirect =
+							location.origin +
+							(location.pathname === "/app/invite"
+								? "/app/invite?signed-in"
+								: "/app/people?signed-in")
+						const options = {
+							signInForceRedirectUrl: redirect,
+							signUpForceRedirectUrl: redirect,
+						}
+						if (action._tag === "SignUp") await clerk.redirectToSignUp(options)
+						else await clerk.redirectToSignIn(options)
 						break
+					}
 					case "SignOut":
 						await clerk.signOut({ redirectUrl: "/app" })
 						break
@@ -496,6 +513,7 @@ export const open = Effect.gen(function* () {
 				Effect.catch(e =>
 					Effect.succeed(
 						Message.Failed({
+							written: e.cause instanceof StorageUnconfirmed,
 							error:
 								e.cause instanceof Error ? e.cause.message : String(e.cause),
 						}),
@@ -504,7 +522,7 @@ export const open = Effect.gen(function* () {
 			),
 		),
 	)
-	return { changes, commands, upgrades, attach }
+	return { changes, commands, upgrades }
 })
 
 function isPeer(value: string): value is `ws://${string}` | `wss://${string}` {

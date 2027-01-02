@@ -7,6 +7,8 @@ import {
 import { testIds } from "#shared/lib/test-ids"
 import { extractHashtags } from "../features/people/lib/list-utilities"
 import { Photo } from "./media"
+import { icons } from "./icons"
+import { Tap, Sheet, Swipe, QuickSearch } from "./motion"
 import {
 	Action,
 	Message,
@@ -20,7 +22,7 @@ import {
 } from "./model"
 
 type H = Html.H<Message>
-function markdown(h: H, text: string) {
+function markdown(h: H, text: string, preview = false) {
 	let parsed = MarkdownParser.parseMarkdown(text)
 	if (Result.isFailure(parsed)) return h.p.children(text)
 	return Markdown.view(h, parsed.success, {
@@ -28,11 +30,13 @@ function markdown(h: H, text: string) {
 			// Don't load remote images embedded in shared notes or model output.
 			Image: (h, image) => h.span.children(image.alt),
 			Link: (h, link, content) =>
-				h.a
-					.attr("href", link.url)
-					.attr("target", "_blank")
-					.attr("rel", "noopener noreferrer")
-					.children(content),
+				preview
+					? h.span.children(content)
+					: h.a
+							.attr("href", link.url)
+							.attr("target", "_blank")
+							.attr("rel", "noopener noreferrer")
+							.children(content),
 		},
 	}).class("markdown")
 }
@@ -51,7 +55,10 @@ function controls(h: H, m: Model, data: Snapshot) {
 			.attr("data-testid", id)
 			.attr(
 				"data-syntwin-readonly",
-				msg._tag === "Run" && msg.action._tag === "SignIn" ? "" : undefined,
+				msg._tag === "Run" &&
+					(msg.action._tag === "SignIn" || msg.action._tag === "SignUp")
+					? ""
+					: undefined,
 			)
 			.class(style)
 			.prop(
@@ -78,16 +85,14 @@ function controls(h: H, m: Model, data: Snapshot) {
 }
 type UI = ReturnType<typeof controls>
 
-const icons = {
-	people:
-		"M16 20v-2a5 5 0 0 0-5-5H8a5 5 0 0 0-5 5v2M13 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 6.5M18 14a5 5 0 0 1 3 4.5V20",
-	notes:
-		"M6 3h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM14 21v-6h6M8 8h8M8 12h5",
-	reminders:
-		"M5 10a7 7 0 0 1 14 0c0 3 1 5 2 7H3c1-2 2-4 2-7ZM10 20a2.5 2.5 0 0 0 4 0",
-	assistant: "M10 4Q11 12 18 13Q11 14 10 22Q9 14 2 13Q9 12 10 4ZM19 2v6m-3-3h6",
-	settings:
-		"M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M18 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+function icon(h: H, name: keyof typeof icons) {
+	return h.svg
+		.attrs({
+			viewBox: "0 0 16 16",
+			fill: "currentColor",
+			"aria-hidden": "true",
+		})
+		.children(icons[name].map(d => h.path.attr("d", d)))
 }
 
 function navigation({ h, m, t, title, go }: UI, due: number) {
@@ -95,36 +100,35 @@ function navigation({ h, m, t, title, go }: UI, due: number) {
 	let tabs = [
 		["people", title.person, testIds.nav.peopleTab],
 		["notes", title.note],
-		["reminders", title.reminder, testIds.nav.remindersTab],
-		["assistant", t("Assistant", "Assistent")],
+		["reminders", t("Reminder", "Erinnerungen"), testIds.nav.remindersTab],
+		["assistant", "Tilly"],
 		["settings", t("Settings", "Einstellungen")],
 	] as const
+	const glyph = {
+		people: "people",
+		notes: "file-earmark-text",
+		reminders: "bell",
+		assistant: "chat",
+		settings: "gear",
+	} as const
 	return h.nav
 		.attr("aria-label", t("Main navigation", "Hauptnavigation"))
 		.children(
 			tabs.map(([to, label, id]) =>
 				h.button
 					.key(to)
+					.onMount(Tap({}))
+					.attr("aria-label", label)
 					.attr("type", "button")
 					.attr("data-testid", id)
 					.attr("aria-current", current === to ? "page" : undefined)
 					.class(current === to ? "current" : "")
 					.on("click", go(to))
 					.children(
-						h.svg
-							.attrs({
-								viewBox: "0 0 24 24",
-								fill: "none",
-								stroke: "currentColor",
-								"stroke-width": "1.8",
-								"stroke-linecap": "round",
-								"stroke-linejoin": "round",
-								"aria-hidden": "true",
-							})
-							.children(h.path.attr("d", icons[to])),
-						label,
+						icon(h, current === to ? `${glyph[to]}-fill` : glyph[to]),
+						h.span.class("tab-label").children(label),
 						to === "reminders" && due
-							? h.span.class("badge").children(String(due))
+							? h.span.class("badge").children(due > 9 ? "9+" : String(due))
 							: null,
 					),
 			),
@@ -148,22 +152,41 @@ export function view(h: H, m: Model) {
 	).length
 	const welcome = page === "welcome" || page === "tour"
 	return h.main.class("tilly").children(
-		h.header.children(
-			h.img.attr("src", "/app/icons/icon-192x192.png").attr("alt", ""),
-			h.strong.children("Tilly"),
-			h.small.children(
-				!m.online
-					? t("Offline", "Offline")
-					: data.signedIn
-						? data.profile
-						: t("On this device", "Auf diesem Gerät"),
-			),
-			m.updateReady
-				? button(t("Update", "Aktualisieren"), run(Action.Upgrade()))
-				: null,
-		),
+		!m.online || m.updateReady
+			? h.header.children(
+					!m.online ? h.small.children("Offline") : null,
+					m.updateReady
+						? button(t("Update", "Aktualisieren"), run(Action.Upgrade()))
+						: null,
+				)
+			: null,
 		welcome ? null : navigation(ui, due),
-		m.error ? h.p.class("error").attr("role", "alert").children(m.error) : null,
+		data.localOnly && m.online && !welcome && !m.draft && !m.confirm && !m.list
+			? h.aside
+					.class("local-storage")
+					.attr("role", "status")
+					.children(
+						h.strong.children(t("Not Signed In", "Nicht angemeldet")),
+						h.small.children(
+							t(
+								"Without sign in, the data is only stored in the browser",
+								"Ohne Anmeldung werden die Daten nur im Browser gespeichert.",
+							),
+						),
+						h.div.children(
+							button(t("Dismiss", "Ausblenden"), Message.DismissLocal()),
+							button(
+								t("Sign In", "Anmelden"),
+								run(Action.SignIn()),
+								undefined,
+								"primary",
+							),
+						),
+					)
+			: null,
+		m.error && !m.draft
+			? h.p.class("error").attr("role", "alert").children(m.error)
+			: null,
 		m.notice
 			? h.p
 					.class("notice")
@@ -171,6 +194,7 @@ export function view(h: H, m: Model) {
 					.attr("data-syntwin-hidden", "")
 					.children(m.notice)
 			: null,
+		!m.confirm && !m.list ? screen(ui) : null,
 		m.confirm
 			? h.section
 					.class("panel")
@@ -228,13 +252,29 @@ export function view(h: H, m: Model) {
 			: m.list
 				? listEditor(ui, m.list)
 				: m.draft
-					? editor(ui, m.draft)
-					: screen(ui),
+					? h.dialog
+							.class("sheet")
+							.attr("aria-labelledby", "editor-title")
+							.onMount(Sheet({}))
+							.children(
+								h.div.class("handle"),
+								h.button
+									.class("close")
+									.attr("aria-label", t("Close", "Schließen"))
+									.prop("disabled", m.busy)
+									.on("click", ui.edit(null))
+									.children(icon(h, "x-lg")),
+								m.error
+									? h.p.class("error").attr("role", "alert").children(m.error)
+									: null,
+								editor(ui, m.draft),
+							)
+					: null,
 	)
 }
 
 function screen(ui: UI) {
-	const { h, m, t, button, run, go, data, title, edit } = ui
+	const { h, m, t, button, run, go, data, edit } = ui
 	const { page, id, tab } = m.route
 	switch (page) {
 		case "welcome":
@@ -279,7 +319,9 @@ function screen(ui: UI) {
 				return h.p.children(t("Person unavailable", "Person nicht verfügbar"))
 			return h.div.children(
 				h.section.class("person").children(
-					p.images.map(i => photo(h, i, 96)),
+					p.images.length
+						? photo(h, p.images[0])
+						: h.span.class("initial").children(p.name.slice(0, 1)),
 					h.div
 						.class("row")
 						.children(
@@ -299,6 +341,10 @@ function screen(ui: UI) {
 					h.p
 						.attr("data-testid", testIds.person.detailSummary)
 						.children(p.content),
+					h.small.children(
+						t("added ", "hinzugefügt "),
+						relativeTime(ui, p.created ?? p.updated),
+					),
 					m.expanded === id
 						? h.div.children(
 								button(
@@ -333,23 +379,7 @@ function screen(ui: UI) {
 							)
 						: null,
 				),
-				p.deleted
-					? null
-					: h.div.children(
-							button(
-								title.note,
-								go(`people/${id}?tab=notes`),
-								testIds.person.notesTab,
-								tab === "note" ? "current" : "",
-							),
-							button(
-								title.reminder,
-								go(`people/${id}?tab=reminders`),
-								testIds.person.remindersTab,
-								tab === "reminder" ? "current" : "",
-							),
-							list(ui, tab),
-						),
+				p.deleted ? null : list(ui, tab),
 			)
 		}
 		case "invite":
@@ -484,88 +514,215 @@ function list(ui: UI, kind: Kind) {
 		done: t("Done", "Erledigt"),
 		deleted: t("Deleted", "Gelöscht"),
 	}
-	return h.section.children(
-		h.div
-			.class("row")
-			.children(
-				m.route.page === "person" ? null : h.h1.children(title[kind]),
-				kind === "person" || people.length
-					? button(
-							add[kind],
-							edit(blank(kind, m.route.id, m.today)),
-							testIds[kind].newButton,
-							"primary",
-						)
-					: button(add.person, go("people")),
-			),
-		h.input
-			.attr("type", "search")
-			.attr("aria-label", t("Search", "Suchen"))
-			.attr(
-				"placeholder",
-				t("Search by name, text or #tag", "Nach Name, Text oder #Tag suchen"),
-			)
-			.prop("value", m.query)
-			.on("input", ({ value }) => Message.Search({ query: value })),
-		tags.length
-			? h.select
-					.attr("aria-label", t("Lists", "Listen"))
-					.on("change", ({ value }) => Message.Tag({ tag: value }))
-					.children(
-						h.option.attr("value", "").children(t("All lists", "Alle Listen")),
-						tags.map(tag =>
-							h.option
-								.key(tag)
-								.attr("value", tag)
-								.prop("selected", tag === m.tag)
-								.children(tag),
+	const create = edit(blank(kind, m.route.id, m.today))
+	if (kind === "person" && !ui.data.entries.some(e => e.kind === "person"))
+		return h.section.children(
+			h.h1.children(title.person),
+			h.div
+				.class("first")
+				.children(
+					h.div.children(icon(h, "people-fill")),
+					h.h2.children(
+						t(
+							"Each Person has their own space",
+							"Jede Person hat ihren eigenen Bereich",
 						),
-					)
-			: null,
-		h.div.class("filters").children(
-			kind === "person" && people.length
-				? button(
-						m.tag
-							? t("Edit list", "Liste ändern")
-							: t("New list", "Neue Liste"),
-						Message.List({
-							list: {
-								name: m.tag.slice(1),
-								oldTag: m.tag,
-								selected: people
-									.filter(p => extractHashtags(p.content).includes(m.tag))
-									.map(p => p.id),
-							},
-						}),
-					)
+					),
+					h.p.children(
+						t(
+							"Tilly organizes your journal by person. Get started by adding someone important.",
+							"Tilly organisiert dein Journal nach Personen. Beginne, indem du jemand Wichtiges hinzufügst.",
+						),
+					),
+					h.button
+						.class("primary")
+						.attr("data-testid", testIds.person.newButton)
+						.on("click", create)
+						.children(
+							icon(h, "people-fill"),
+							t("Add Person", "Person hinzufügen"),
+						),
+				),
+		)
+	const placeholder = {
+		person: t("Find someone...", "Jemanden finden..."),
+		note: t("Search notes...", "Notizen durchsuchen..."),
+		reminder: t("Find reminders...", "Erinnerungen durchsuchen..."),
+	}
+	const detail = m.route.page === "person"
+	return h.section.children(
+		m.route.page === "person" ? null : h.h1.children(title[kind]),
+		h.div.class("toolbar").children(
+			detail
+				? h.details
+						.class("switcher")
+						.children(
+							h.summary
+								.attr("aria-label", title[kind])
+								.children(
+									icon(h, kind === "note" ? "file-earmark-text" : "bell"),
+									h.span.children(title[kind]),
+								),
+							h.div
+								.class("menu")
+								.children(
+									button(
+										title.note,
+										go(`people/${m.route.id}?tab=notes`),
+										testIds.person.notesTab,
+									),
+									button(
+										title.reminder,
+										go(`people/${m.route.id}?tab=reminders`),
+										testIds.person.remindersTab,
+									),
+								),
+						)
 				: null,
-			filters.map(filter =>
-				button(
-					labels[filter],
-					Message.Filter({ filter }),
-					undefined,
-					filter === m.filter ? "current" : "",
-				).key(filter),
+			h.div.class("search").children(
+				icon(h, "search"),
+				h.input
+					.attr("type", "search")
+					.onMount(QuickSearch({}))
+					.attr("aria-label", t("Search", "Suchen"))
+					.attr(
+						"placeholder",
+						detail ? t("Search...", "Suchen...") : placeholder[kind],
+					)
+					.prop("value", m.query)
+					.on("input", ({ value }) => Message.Search({ query: value })),
+				h.details.children(
+					h.summary
+						.attr("aria-label", t("Filter", "Filtern"))
+						.children(icon(h, "sliders")),
+					h.div.class("menu").children(
+						tags.length
+							? h.select
+									.attr("aria-label", t("Lists", "Listen"))
+									.on("change", ({ value }) => Message.Tag({ tag: value }))
+									.children(
+										h.option
+											.attr("value", "")
+											.children(t("All lists", "Alle Listen")),
+										tags.map(tag =>
+											h.option
+												.key(tag)
+												.attr("value", tag)
+												.prop("selected", tag === m.tag)
+												.children(tag),
+										),
+									)
+							: null,
+						h.div.class("filters").children(
+							kind === "person" && people.length
+								? button(
+										m.tag
+											? t("Edit list", "Liste ändern")
+											: t("New list", "Neue Liste"),
+										Message.List({
+											list: {
+												name: m.tag.slice(1),
+												oldTag: m.tag,
+												selected: people
+													.filter(p =>
+														extractHashtags(p.content).includes(m.tag),
+													)
+													.map(p => p.id),
+											},
+										}),
+									)
+								: null,
+							filters.map(filter =>
+								button(
+									labels[filter],
+									Message.Filter({ filter }),
+									undefined,
+									filter === m.filter ? "current" : "",
+								).key(filter),
+							),
+							kind === "person"
+								? button(
+										m.alphabetical ? "A–Z" : t("Recent", "Zuletzt"),
+										Message.Sort(),
+									)
+								: null,
+						),
+					),
+				),
 			),
-			kind === "person"
-				? button(
-						m.alphabetical ? "A–Z" : t("Recent", "Zuletzt"),
-						Message.Sort(),
-					)
-				: null,
+			kind === "person" || people.length
+				? h.button
+						.class("primary new")
+						.attr("aria-label", add[kind])
+						.attr("data-testid", testIds[kind].newButton)
+						.on("click", create)
+						.children(
+							icon(h, "plus-lg"),
+							h.span.children(
+								kind === "person" ? t("New Person", "Neue Person") : add[kind],
+							),
+						)
+				: button(add.person, go("people")),
 		),
 		rows.length
 			? h.div.children(rows.map(e => row(ui, e)))
-			: h.p
-					.class("empty")
-					.children(
-						m.query
-							? t("No matches", "Keine Treffer")
-							: t("Nothing here yet", "Noch keine Einträge"),
-					),
+			: kind !== "person" && !m.query && m.filter === "active"
+				? h.div
+						.class("first journal")
+						.children(
+							h.div.children(
+								icon(h, kind === "note" ? "file-earmark-text" : "bell-fill"),
+							),
+							h.h2.children(
+								kind === "note"
+									? t(
+											"Notes for what to remember",
+											"Notizen für das, woran man sich erinnern möchte",
+										)
+									: t(
+											"Reminders to reach out",
+											"Erinnerungen, um Kontakt aufzunehmen",
+										),
+							),
+							h.p.children(
+								kind === "note"
+									? t(
+											"Notes are where you journal what you want to remember about someone.",
+											"Notizen sind der Ort, an dem du aufschreibst, woran du dich über jemanden erinnern möchtest.",
+										)
+									: t(
+											"Reminders help you stay connected and remember to reach out.",
+											"Erinnerungen helfen dir, in Kontakt zu bleiben und daran zu denken, dich zu melden.",
+										),
+							),
+						)
+				: h.p
+						.class("empty")
+						.children(
+							m.query
+								? t("No matches", "Keine Treffer")
+								: t("Nothing here yet", "Noch keine Einträge"),
+						),
 	)
 }
 
+const distances = {
+	en: new Intl.RelativeTimeFormat("en"),
+	de: new Intl.RelativeTimeFormat("de"),
+}
+function relativeTime(ui: UI, when: number) {
+	const elapsed = Math.max(0, Date.now() - when)
+	if (elapsed < 60000)
+		return ui.t("less than a minute ago", "vor weniger als einer Minute")
+	const unit =
+		elapsed < 3600000 ? "minute" : elapsed < 86400000 ? "hour" : "day"
+	return distances[ui.data.locale].format(
+		-Math.round(
+			elapsed / { minute: 60000, hour: 3600000, day: 86400000 }[unit],
+		),
+		unit,
+	)
+}
 function row(ui: UI, e: Entry) {
 	const { h, m, button, run, go, edit, t, people } = ui
 	const { kind, id, personId } = e
@@ -574,9 +731,16 @@ function row(ui: UI, e: Entry) {
 	const ids = testIds[kind]
 	const name = people.find(p => p.id === personId)?.name
 	const open = m.expanded === id
-	const toggle = person ? go(`people/${id}`) : Message.Expand({ id })
+	const toggle = Message.Expand({ id })
+	const detail = go(`people/${id}`)
+	const secondary = person
+		? edit(blank("note", id, m.today))
+		: reminder
+			? run(Action.Complete({ id, personId, done: !e.done }))
+			: run(Action.Pin({ id, personId, pinned: !e.pinned }))
 	return h.article
 		.key(id)
+		.onMount(Swipe({}))
 		.attr("data-testid", ids.listItem)
 		.attr(`data-${kind}-id`, id)
 		.attr(
@@ -584,85 +748,160 @@ function row(ui: UI, e: Entry) {
 			e.deleted ? "deleted" : e.done ? "done" : "active",
 		)
 		.children(
-			h.button
-				.class("entry")
-				.on("click", toggle)
-				.children(
-					person && e.images.length
-						? photo(h, e.images[0], 96)
-						: person
-							? h.span
-									.class("initial")
-									.children(e.name.slice(0, 1).toUpperCase())
-							: null,
-					h.span.children(
-						person
-							? h.strong.children(e.name)
-							: m.route.page !== "person"
-								? h.small.children(name ?? "")
-								: null,
-						reminder
-							? h.strong
-									.class(e.date <= m.today && !e.done ? "due" : "")
-									.children(e.date, e.unit ? ` ↻ ${e.interval} ${e.unit}` : "")
-							: null,
-						h.span
-							.class(open ? "full" : "preview")
-							.attr(
-								"data-testid",
-								reminder
-									? testIds.reminder.text
-									: person
-										? undefined
-										: testIds.note.content,
-							)
-							.children(
-								e.pinned ? "★ " : "",
-								open && kind === "note"
-									? t("Collapse note", "Notiz einklappen")
-									: e.content,
-							),
-					),
-				),
-			open && kind === "note" ? markdown(h, e.content) : null,
-			!person && e.images.length
-				? h.div.children(
-						e.images
-							.slice(0, open ? 10 : 1)
-							.map(i => photo(h, i, open ? 640 : 96)),
-					)
-				: null,
-			open
-				? h.div
-						.class("actions")
+			!e.deleted
+				? h.button
+						.class("right-swipe")
+						.attr("inert", "")
+						.on("click", secondary)
 						.children(
-							e.deleted
-								? restore(ui, e)
-								: [
-										reminder
-											? button(
-													e.done
-														? t("Reopen", "Öffnen")
-														: t("Done", "Erledigt"),
-													run(Action.Complete({ id, personId, done: !e.done })),
-													testIds.reminder.doneToggle,
-												)
-											: button(
-													e.pinned ? t("Unpin", "Lösen") : t("Pin", "Anheften"),
-													run(Action.Pin({ id, personId, pinned: !e.pinned })),
-													testIds.note.pinButton,
-												),
-										button(t("Edit", "Bearbeiten"), edit(e), ids.editButton),
-										remove(ui, e),
-										m.route.page !== "person"
-											? button(
-													name ?? "",
-													go(`people/${personId}?tab=${kind}s`),
-												)
-											: null,
-									],
+							icon(
+								h,
+								person ? "file-earmark-text" : reminder ? "check-lg" : "pin",
+							),
+							person
+								? t("Note", "Notiz")
+								: reminder
+									? e.done
+										? t("Reopen", "Öffnen")
+										: t("Done", "Erledigt")
+									: e.pinned
+										? t("Unpin", "Lösen")
+										: t("Pin", "Anheften"),
 						)
 				: null,
+			!e.deleted && !(person && e.shared)
+				? h.button
+						.class("left-swipe")
+						.attr("inert", "")
+						.on(
+							"click",
+							person
+								? Message.Confirm({
+										action: Action.Delete({
+											kind,
+											id,
+											personId,
+											deleted: true,
+										}),
+									})
+								: run(Action.Delete({ kind, id, personId, deleted: true })),
+						)
+						.children(icon(h, "trash"), t("Delete", "Löschen"))
+				: null,
+			h.div.class("front").children(
+				person
+					? h.div.class("entry").children(
+							h.button
+								.attr("aria-label", e.name)
+								.on("click", detail)
+								.children(
+									e.images.length
+										? photo(h, e.images[0], 96)
+										: h.span.class("initial").children(e.name.slice(0, 1)),
+								),
+							h.div.class("identity").children(
+								h.button.on("click", detail).children(e.name),
+								h.small.children(relativeTime(ui, e.updated)),
+								h.button
+									.class("summary")
+									.attr("aria-expanded", open ? "true" : "false")
+									.attr("aria-label", t("Actions", "Aktionen"))
+									.on("click", toggle)
+									.children(
+										h.span.class(open ? "full" : "preview").children(e.content),
+									),
+							),
+						)
+					: h.button
+							.class("entry")
+							.on("click", toggle)
+							.children(
+								h.span.children(
+									m.route.page !== "person"
+										? h.small.children(name ?? "")
+										: null,
+									reminder
+										? h.strong
+												.class(e.date <= m.today && !e.done ? "due" : "")
+												.children(
+													e.date,
+													e.unit ? ` ↻ ${e.interval} ${e.unit}` : "",
+												)
+										: null,
+									h.span
+										.class(open ? "full" : "preview")
+										.attr(
+											"data-testid",
+											reminder ? testIds.reminder.text : testIds.note.content,
+										)
+										.children(
+											e.pinned ? "★ " : "",
+											open && kind === "note"
+												? t("Collapse note", "Notiz einklappen")
+												: kind === "note"
+													? markdown(h, e.content, true)
+													: e.content,
+										),
+								),
+							),
+				open && kind === "note" ? markdown(h, e.content) : null,
+				!person && e.images.length
+					? h.div.children(
+							e.images
+								.slice(0, open ? 10 : 1)
+								.map(i => photo(h, i, open ? 640 : 96)),
+						)
+					: null,
+				open
+					? h.div.class("actions").children(
+							e.deleted
+								? restore(ui, e)
+								: person
+									? [
+											button(t("Note", "Notiz"), secondary),
+											button(
+												t("Reminder", "Erinnerung"),
+												edit(blank("reminder", id, m.today)),
+											),
+											button(t("Person", "Person"), detail),
+											e.shared ? leave(ui, id) : remove(ui, e),
+										]
+									: [
+											reminder
+												? button(
+														e.done
+															? t("Reopen", "Öffnen")
+															: t("Done", "Erledigt"),
+														run(
+															Action.Complete({
+																id,
+																personId,
+																done: !e.done,
+															}),
+														),
+														testIds.reminder.doneToggle,
+													)
+												: button(
+														e.pinned
+															? t("Unpin", "Lösen")
+															: t("Pin", "Anheften"),
+														run(
+															Action.Pin({ id, personId, pinned: !e.pinned }),
+														),
+														testIds.note.pinButton,
+													),
+											button(t("Edit", "Bearbeiten"), edit(e), ids.editButton),
+											remove(ui, e),
+											m.route.page !== "person"
+												? button(
+														name ?? "",
+														go(`people/${personId}?tab=${kind}s`),
+													)
+												: null,
+										],
+						)
+					: null,
+			),
 		)
 }
 
@@ -676,13 +915,58 @@ function editor(ui: UI, d: Draft) {
 		.class("panel")
 		.on("submit", run(Action.Save({ draft: d })), { preventDefault: true })
 		.children(
-			h.h1.children(d.id ? t("Edit", "Bearbeiten") : add[d.kind]),
+			h.h1
+				.attr("id", "editor-title")
+				.children(
+					d.id
+						? t("Edit", "Bearbeiten")
+						: person
+							? t("New Person", "Neue Person")
+							: add[d.kind],
+				),
+			person && !d.id
+				? h.small.children(
+						t(
+							"Add a new Person to Tilly",
+							"Füge eine neue Person zu Tilly hinzu",
+						),
+					)
+				: null,
+			person
+				? h.label.children(
+						"Avatar",
+						h.span.class("upload").children(
+							d.images.length
+								? photo(h, d.images[0], 96)
+								: h.span.class("initial").children(d.name.slice(0, 1) || "?"),
+							h.span.children(
+								d.attachments[0]?.name ?? t("Upload Image", "Bild hochladen"),
+							),
+							h.input
+								.attr("type", "file")
+								.attr("accept", "image/*")
+								.on("change", ({ files }) =>
+									change({ attachments: files.slice(0, 1) }),
+								),
+						),
+					)
+				: null,
+			person && d.images.length
+				? button(
+						t("Remove", "Entfernen"),
+						change({ images: [], removed: d.images }),
+					)
+				: null,
 			person
 				? h.label.children(
 						t("Name", "Name"),
 						h.input
 							.prop("required", true)
 							.attr("data-testid", testIds.person.formNameInput)
+							.attr(
+								"placeholder",
+								t("How do you call this person", "Wie nennst du diese Person?"),
+							)
 							.prop("value", d.name)
 							.on("input", ({ value }) => change({ name: value })),
 					)
@@ -712,6 +996,15 @@ function editor(ui: UI, d: Draft) {
 						: t("Note", "Notiz"),
 				h.textarea
 					.attr(
+						"placeholder",
+						person
+							? t(
+									"A few key facts that help you find them",
+									"Ein paar Fakten, die dir beim Finden helfen",
+								)
+							: undefined,
+					)
+					.attr(
 						"data-testid",
 						person
 							? testIds.person.formSummaryInput
@@ -726,7 +1019,7 @@ function editor(ui: UI, d: Draft) {
 					.prop("value", d.content)
 					.on("input", ({ value }) => change({ content: value })),
 			),
-			!reminder && (person || ui.data.plus)
+			!reminder && !person && ui.data.plus
 				? h.div.children(
 						d.images.map(id =>
 							h.div.key(id).children(
@@ -746,9 +1039,11 @@ function editor(ui: UI, d: Draft) {
 								.attr("type", "file")
 								.attr("accept", "image/*")
 								.prop("multiple", !person)
-								.on("change", ({ files }) => Message.Files({ files })),
+								.on("change", ({ files }) =>
+									change({ attachments: files.slice(0, 10) }),
+								),
 						),
-						d.attachments.join(", "),
+						d.attachments.map(file => file.name).join(", "),
 					)
 				: null,
 			reminder
@@ -804,22 +1099,50 @@ function editor(ui: UI, d: Draft) {
 						d.pinned ? "current" : "",
 					)
 				: null,
-			button(t("Cancel", "Abbrechen"), edit(null)),
 			h.button
 				.class("primary")
 				.attr("type", "submit")
 				.attr("data-testid", ids.formSubmit)
 				.prop("disabled", m.busy)
-				.children(t("Save", "Speichern")),
+				.children(
+					person && !d.id
+						? t("Create Person", "Person erstellen")
+						: t("Save", "Speichern"),
+				),
 		)
 }
 
-function assistant({ h, m, data, t, button, run }: UI) {
-	if (!data.signedIn)
-		return button(
-			t("Sign in to chat", "Zum Chat anmelden"),
-			run(Action.SignIn()),
+function authButtons({ h, t, button, run }: UI) {
+	return h.div
+		.class("auth")
+		.children(
+			button(
+				t("Sign In", "Anmelden"),
+				run(Action.SignIn()),
+				undefined,
+				"primary",
+			),
+			button(t("Sign Up", "Registrieren"), run(Action.SignUp())),
 		)
+}
+function assistant(ui: UI) {
+	const { h, m, data, t, button, run } = ui
+	if (!data.signedIn)
+		return h.section
+			.class("first gate")
+			.children(
+				h.img.attr("src", "/app/icons/icon-192x192.png").attr("alt", ""),
+				h.h2.children(
+					t("Sign in to use Tilly AI", "Melde dich für Tilly AI an"),
+				),
+				h.p.children(
+					t(
+						"Tilly AI needs an account to access your contacts, notes, and reminders.",
+						"Tilly AI benötigt ein Konto für den Zugriff auf deine Kontakte, Notizen und Erinnerungen.",
+					),
+				),
+				authButtons(ui),
+			)
 	if (!data.plus)
 		return button(
 			t("Get Tilly Plus", "Tilly Plus abonnieren"),
@@ -869,19 +1192,21 @@ function assistant({ h, m, data, t, button, run }: UI) {
 	)
 }
 
-function settings({ h, m, data, t, button, run }: UI) {
+function settings(ui: UI) {
+	const { h, m, data, t, button, run } = ui
 	const p = m.profile ?? {
 		name: data.profile,
 		locale: data.locale,
 		time: data.time,
 		timezone: data.timezone,
 	}
-	return h.section.children(
+	return h.section.class("settings").children(
 		h.h1.children(t("Settings", "Einstellungen")),
 		h.div
 			.attr("data-syntwin-hidden", "")
 			.class("panel")
 			.children(
+				h.h2.children(t("Account", "Konto")),
 				data.signedIn
 					? [
 							button(t("Account", "Konto"), run(Action.Account())),
@@ -890,22 +1215,43 @@ function settings({ h, m, data, t, button, run }: UI) {
 								Message.Confirm({ action: Action.SignOut() }),
 							),
 						]
-					: button(
-							t("Sign in to sync", "Zum Synchronisieren anmelden"),
-							run(Action.SignIn()),
-						),
+					: [
+							h.small.children(
+								t(
+									"Sign in to sync your data, manage your account, and access subscription features.",
+									"Melde dich an, um deine Daten zu synchronisieren, dein Konto zu verwalten und Abofunktionen zu nutzen.",
+								),
+							),
+							h.strong.children("Status"),
+							h.small.children(t("Not signed in", "Nicht angemeldet")),
+							authButtons(ui),
+						],
 			),
 		h.form
 			.class("panel")
 			.on("submit", run(Action.Profile(p)), { preventDefault: true })
 			.children(
+				h.h2.children(t("About You", "Über dich")),
+				h.small.children(
+					t(
+						"Update your personal information.",
+						"Aktualisiere deine persönlichen Angaben.",
+					),
+				),
 				h.label.children(
-					"Name",
+					t("Display Name", "Anzeigename"),
 					h.input
 						.prop("value", p.name)
 						.on("input", ({ value }) =>
 							Message.Settings({ profile: { ...p, name: value } }),
 						),
+				),
+				h.h2.children(t("Language", "Sprache")),
+				h.small.children(
+					t(
+						"Choose your preferred language.",
+						"Wähle deine bevorzugte Sprache.",
+					),
 				),
 				h.label.children(
 					t("Language", "Sprache"),

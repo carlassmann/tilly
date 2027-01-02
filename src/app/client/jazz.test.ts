@@ -18,6 +18,36 @@ import {
 } from "./model"
 import { backup, restoreBackup } from "./backup"
 
+test("a late save failure stays visible while typing in another draft", () => {
+	const path = route(new URL("https://tilly.social/app/people"))
+	const draft = blank("person", "", "")
+	const saving = update(
+		initial(path, "2027-01-02", true),
+		Message.Run({ action: Action.Save({ draft }) }),
+	)
+	const next = update(
+		update(saving, Message.Navigated({ route: path })),
+		Message.Edit({ draft }),
+	)
+	const failed = update(
+		next,
+		Message.Completed({
+			runId: saving.runId,
+			result: Message.Failed({ error: "Photo unreadable" }),
+		}),
+	)
+	const typed = update(
+		failed,
+		Message.Edit({ draft: { ...draft, name: "Emma" } }),
+	)
+	expect([typed.error, typed.draft?.name]).toMatchInlineSnapshot(`
+		[
+		  "Photo unreadable",
+		  "Emma",
+		]
+	`)
+})
+
 test("a collaborator cannot move the owner's contact to trash", async () => {
 	const owner = await createAccount({ isCurrentActive: true })
 	const collaborator = await createAccount()

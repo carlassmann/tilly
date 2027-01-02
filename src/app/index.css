@@ -96,12 +96,11 @@ img {
 	font-size: 2rem;
 	font-weight: bold;
 }
-#demo .tilly header {
-	margin-bottom: 0.5rem;
-}
-#demo .tilly .preview {
-	-webkit-line-clamp: 1;
-}
-#demo article {
+#demo article .front {
 	transition: transform 100ms;
+}
+@media (prefers-reduced-motion: reduce) {
+	#demo article .front {
+		transition: none;
+	}
 }

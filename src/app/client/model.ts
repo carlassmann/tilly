@@ -15,7 +15,7 @@ const Fields = {
 	pinned: S.Boolean,
 	images: S.Array(text),
 	removed: S.Array(text),
-	attachments: S.Array(text),
+	attachments: S.Array(S.File),
 }
 export const Draft = S.Struct({ ...RecordRef, ...Fields })
 export type Draft = typeof Draft.Type
@@ -39,6 +39,7 @@ const Entry = S.Struct({
 	...Draft.fields,
 	shared: S.Boolean,
 	updated: S.Number,
+	created: S.optional(S.Number),
 	deleted: S.Boolean,
 	done: S.Boolean,
 })
@@ -57,6 +58,7 @@ export const Snapshot = S.Struct({
 	locale: S.Literals(["de", "en"]),
 	entries: S.Array(Entry),
 	signedIn: S.Boolean,
+	localOnly: S.optional(S.Boolean),
 	plus: S.Boolean,
 	chat: S.Array(Line),
 	generating: S.Boolean,
@@ -124,6 +126,7 @@ export const Action = UiSchema.TaggedEnum({
 		locale: Snapshot.fields.locale,
 	},
 	SignIn: {},
+	SignUp: {},
 	SignOut: {},
 	Account: {},
 	EnablePush: {},
@@ -148,6 +151,7 @@ export const Action = UiSchema.TaggedEnum({
 export type Action = typeof Action.Type
 const Access = S.Struct({ group: text, members: text })
 export const Model = S.Struct({
+	runId: S.Number,
 	route: Route,
 	data: S.NullOr(Snapshot),
 	today: text,
@@ -183,6 +187,7 @@ export function initial(
 	online: boolean,
 ): Model {
 	return {
+		runId: 0,
 		route: location,
 		data: null,
 		today,
@@ -205,10 +210,20 @@ export function initial(
 		profile: null,
 	}
 }
+const outcomes = {
+	Go: { to: text, replace: S.optional(S.Boolean) },
+	Sharing: { access: S.Array(Access) },
+	Saved: { notice: text },
+	Failed: { error: text, written: S.optional(S.Boolean) },
+}
+export const Outcome = UiSchema.TaggedEnum(outcomes)
 export const Message = UiSchema.TaggedEnum({
+	...outcomes,
+	Top: {},
+	DismissLocal: {},
+	Completed: { runId: S.Number, result: Outcome },
 	Changed: { data: Snapshot },
 	Navigated: { route: Route },
-	Go: { to: text, replace: S.optional(S.Boolean) },
 	Clock: { today: text, online: S.Boolean },
 	UpdateReady: {},
 	Search: { query: text },
@@ -217,17 +232,12 @@ export const Message = UiSchema.TaggedEnum({
 	Tag: { tag: text },
 	List: { list: S.NullOr(ListEdit) },
 	Confirmation: { value: text },
-	Files: { files: S.Array(S.File) },
-	Attached: { attachments: S.Array(text) },
-	Sharing: { access: S.Array(Access) },
 	Expand: { id: text },
 	Edit: { draft: S.NullOr(Draft) },
 	Prompt: { text },
 	Settings: { profile: Model.fields.profile },
 	Confirm: { action: S.NullOr(Action) },
 	Run: { action: Action },
-	Saved: { notice: text },
-	Failed: { error: text },
 })
 export type Message = typeof Message.Type
 
@@ -236,13 +246,16 @@ export function update(m: Model, event: Message): Model {
 		case "Changed":
 			return {
 				...(m.data && m.data.account !== event.data.account
-					? initial(m.route, m.today, m.online)
+					? { ...initial(m.route, m.today, m.online), runId: m.runId + 1 }
 					: m),
 				data: event.data,
 			}
+		case "DismissLocal":
+			return m.data ? { ...m, data: { ...m.data, localOnly: false } } : m
 		case "Navigated":
 			return {
 				...initial(event.route, m.today, m.online),
+				runId: m.runId + 1,
 				data: m.data,
 				updateReady: m.updateReady,
 			}
@@ -262,20 +275,22 @@ export function update(m: Model, event: Message): Model {
 			return { ...m, list: event.list }
 		case "Confirmation":
 			return { ...m, confirmation: event.value }
-		case "Files":
-			return { ...m, busy: true, error: "" }
-		case "Attached":
-			return {
-				...m,
-				busy: false,
-				draft: m.draft ? { ...m.draft, attachments: event.attachments } : null,
-			}
+		case "Completed":
+			if (event.runId === m.runId) return update(m, event.result)
+			return event.result._tag === "Failed"
+				? { ...m, error: event.result.error }
+				: m
 		case "Sharing":
 			return { ...m, busy: false, access: event.access }
 		case "Expand":
 			return { ...m, expanded: m.expanded === event.id ? "" : event.id }
 		case "Edit":
-			return { ...m, draft: event.draft, error: "", notice: "" }
+			return {
+				...m,
+				draft: event.draft,
+				error: m.draft && event.draft ? m.error : "",
+				notice: "",
+			}
 		case "Prompt":
 			return { ...m, prompt: event.text }
 		case "Settings":
@@ -283,7 +298,14 @@ export function update(m: Model, event: Message): Model {
 		case "Confirm":
 			return { ...m, confirm: event.action, confirmation: "" }
 		case "Run":
-			return { ...m, busy: true, confirm: null, error: "", notice: "" }
+			return {
+				...m,
+				runId: m.runId + 1,
+				busy: true,
+				confirm: null,
+				error: "",
+				notice: "",
+			}
 		case "Saved":
 			return {
 				...m,
@@ -297,7 +319,13 @@ export function update(m: Model, event: Message): Model {
 				expanded: "",
 			}
 		case "Failed":
-			return { ...m, busy: false, error: event.error }
+			return {
+				...m,
+				busy: false,
+				error: event.error,
+				draft: event.written ? null : m.draft,
+			}
+		case "Top":
 		case "Go":
 			return m
 	}
