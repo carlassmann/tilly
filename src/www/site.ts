@@ -38,6 +38,35 @@ function read(path: string) {
 	return { meta, document: parsed.success }
 }
 
+function headingText(node: Markdown.Inline): string {
+	if ("content" in node) return node.content.map(headingText).join("")
+	if ("value" in node) return node.value
+	return node._tag === "Image" ? node.alt : " "
+}
+
+function prose(h: H, document: Markdown.Document) {
+	const ids = new Set<string>()
+	return Markdown.view(h, document, {
+		views: {
+			Heading(h, heading, content) {
+				// Preserve Astro's heading fragments, including repeated spaces and accents.
+				const slug = heading.content
+					.map(headingText)
+					.join("")
+					.toLowerCase()
+					.replace(/[^\p{L}\p{M}\p{N}_ -]/gu, "")
+					.replaceAll(" ", "-")
+				let id = slug
+				for (let n = 1; ids.has(id); n++) id = `${slug}-${n}`
+				ids.add(id)
+				return (h[`h${heading.level}`] as typeof h.h1)
+					.attr("id", id)
+					.children(content)
+			},
+		},
+	})
+}
+
 function landing(h: H, copy: typeof en, guide: boolean) {
 	const {
 		ProductDemo: demo,
@@ -291,35 +320,37 @@ export function pages(options: { guide: boolean; origin: string }) {
 							item.href.startsWith("#") ? home + item.href : item.href,
 						)
 						.children(item.name)
-				return h.div
-					.class("site")
-					.children(
-						h.header.children(
-							h.a
-								.class("brand")
-								.attr("href", home)
-								.children(
-									h.img
-										.attr("src", "/app/icons/icon-192x192.png")
-										.attr("alt", ""),
-									"Tilly",
-								),
-							h.nav.children(nav.navigation.map(link)),
-							h.a
-								.attr("href", `/${lang === "en" ? "de" : "en"}/${slug}`)
-								.children(lang === "en" ? "DE" : "EN"),
-							h.a
-								.class("cta")
-								.attr("href", nav.cta.href)
-								.children(nav.cta.text),
-						),
-						body(h),
-						h.footer.children(
-							footer.navigation.main.map(link),
-							footer.navigation.social.map(link),
-							link({ name: "Feedback", href: home + "feedback" }),
-						),
-					)
+				return h.div.class("site").children(
+					h.header.children(
+						h.a
+							.class("brand")
+							.attr("href", home)
+							.children(
+								h.img
+									.attr("src", "/app/icons/icon-192x192.png")
+									.attr("alt", ""),
+								"Tilly",
+							),
+						h.nav
+							.attr(
+								"aria-label",
+								lang === "en" ? "Main navigation" : "Hauptnavigation",
+							)
+							.children(nav.navigation.map(link)),
+						h.a
+							.attr("href", `/${lang === "en" ? "de" : "en"}/${slug}`)
+							.attr("lang", lang === "en" ? "de" : "en")
+							.attr("aria-label", lang === "en" ? "Deutsch" : "English")
+							.children(lang === "en" ? "DE" : "EN"),
+						h.a.class("cta").attr("href", nav.cta.href).children(nav.cta.text),
+					),
+					body(h),
+					h.footer.children(
+						footer.navigation.main.map(link),
+						footer.navigation.social.map(link),
+						link({ name: "Feedback", href: home + "feedback" }),
+					),
+				)
 			})
 		}
 		site("", copy.MinimalMarketingLayout, h => landing(h, copy, options.guide))
@@ -357,18 +388,26 @@ export function pages(options: { guide: boolean; origin: string }) {
 		)
 		for (const p of posts)
 			site("blog/" + p.slug, p.meta, h =>
-				h.main
-					.class("prose")
-					.children(
-						h.h1.children(p.meta.title),
-						h.small.children(p.meta.author?.name, " · ", p.meta.pubDate),
-						Markdown.view(h, p.document),
+				h.main.class("prose").children(
+					h.a
+						.attr("href", home + "blog")
+						.class("back-to-blog")
+						.children(lang === "en" ? "← Back to blog" : "← Zurück zum Blog"),
+					h.h1.children(p.meta.title),
+					h.p.children(p.meta.description),
+					h.small.children(
+						p.meta.author?.name,
+						" · ",
+						h.time.children(p.meta.pubDate),
+						p.meta.tags?.map(tag => h.span.children(" · ", tag)),
 					),
+					prose(h, p.document),
+				),
 			)
 		for (const slug of ["feedback", "privacy", "imprint"]) {
 			const p = read(`src/pages/${lang}/${slug}.md`)
 			site(slug, p.meta, h =>
-				h.main.class("prose").children(Markdown.view(h, p.document)),
+				h.main.class("prose").children(prose(h, p.document)),
 			)
 		}
 	}

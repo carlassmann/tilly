@@ -18,6 +18,56 @@ import {
 } from "./model"
 import { backup, restoreBackup } from "./backup"
 
+test("backdated notes keep their date and reminder undo rejects a later reschedule", async () => {
+	const owner = await createAccount({ isCurrentActive: true })
+	const personId = (await seedPerson(owner, { name: "Ada" })).$jazz.id
+	const load = () => owner.$jazz.ensureLoaded({ resolve })
+	const read = async () => snapshot(await load(), false).entries
+	await write(
+		await load(),
+		Action.Save({
+			draft: { ...blank("note", personId, "2025-03-05"), content: "Lunch" },
+		}),
+	)
+	const note = (await read()).find(e => e.kind === "note")!
+	await write(
+		await load(),
+		Action.Save({ draft: { ...note, date: "2025-02-04" } }),
+	)
+	const edited = (await read()).find(e => e.id === note.id)!
+	await write(
+		await load(),
+		Action.Save({
+			draft: {
+				...blank("reminder", personId, "2026-03-01"),
+				content: "Call",
+				unit: "day",
+			},
+		}),
+	)
+	const id = (await read()).find(e => e.kind === "reminder")!.id
+	const done = Action.Complete({ personId, id, done: true })
+	let undo = { previous: "", next: "" }
+	await write(await load(), done, (previous, next) => {
+		undo = { previous, next }
+	})
+	const revert = Action.Complete({ personId, id, done: false, undo })
+	await write(await load(), revert)
+	const restored = (await read()).find(e => e.id === id)!
+	await write(await load(), done)
+	await write(await load(), done)
+	await expect(write(await load(), revert)).rejects.toThrow("changed")
+	expect([note.date, edited.date, restored.date, undo.next])
+		.toMatchInlineSnapshot(`
+		[
+		  "2025-03-05",
+		  "2025-02-04",
+		  "2026-03-01",
+		  "2026-03-02",
+		]
+	`)
+})
+
 test("a late save failure stays visible while typing in another draft", () => {
 	const path = route(new URL("https://tilly.social/app/people"))
 	const draft = blank("person", "", "")

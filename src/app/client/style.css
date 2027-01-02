@@ -379,13 +379,26 @@ body:has(.sheet[open]) {
 	& .gate button {
 		width: 100%;
 	}
+	@media (min-width: 768px) {
+		& .gate .auth {
+			flex-direction: row;
+			justify-content: center;
+		}
+		& .gate button {
+			width: auto;
+		}
+		& .first.gate {
+			margin-top: calc(50dvh - 322px);
+		}
+	}
 	& .first.journal {
-		padding-top: 84px;
+		padding-top: 112px;
 	}
 	& .person + section .journal {
-		padding-top: 52px;
+		padding-top: 112px;
 	}
-	& .local-storage {
+	& .local-storage,
+	& .toast {
 		position: fixed;
 		bottom: 24px;
 		right: 24px;
@@ -398,6 +411,15 @@ body:has(.sheet[open]) {
 		box-shadow: var(--shadow);
 		font: 13px/20px system-ui;
 		animation: slide 0.3s ease-out;
+	}
+	& .toast {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		z-index: 5;
+	}
+	&:has(.toast) .local-storage {
+		display: none;
 	}
 	& .local-storage div {
 		display: flex;
@@ -412,7 +434,8 @@ body:has(.sheet[open]) {
 		display: none;
 	}
 	@media (max-width: 767px) {
-		& .local-storage {
+		& .local-storage,
+		& .toast {
 			bottom: calc(88px + env(safe-area-inset-bottom));
 			right: 16px;
 		}
@@ -477,44 +500,96 @@ body:has(.sheet[open]) {
 		background: var(--background);
 		touch-action: pan-y pinch-zoom;
 	}
-	& .front button {
+	& .front button,
+	& .front a {
 		touch-action: pan-y pinch-zoom;
 	}
-	& .right-swipe,
-	& .left-swipe {
+	& article :is(.right-swipe, .left-swipe) {
+		--action-color: var(--primary);
 		position: absolute;
 		top: 50%;
 		translate: 0 -50%;
 		width: 64px;
-		height: 52px;
+		height: 66px;
 		font: 500 10px/1 Geist;
 		padding: 0;
 		display: grid;
+		grid-template-columns: 100%;
 		justify-items: center;
 		align-content: center;
-		gap: 4px;
-		color: white;
-		background: var(--primary);
+		gap: 2px;
+		color: var(--muted-foreground);
+		background: transparent;
 		transform-origin: left;
 	}
-	& .left-swipe {
+	& article .left-swipe {
 		right: 0;
-		background: var(--destructive);
+		--action-color: var(--destructive);
 		transform-origin: right;
 	}
-	& [data-reminder-id] .right-swipe {
-		background: var(--success);
+	& [data-reminder-id] .right-swipe,
+	& article .restore {
+		--action-color: var(--success);
 	}
-	& .armed svg {
-		scale: 1.2;
+	& :is(.right-swipe, .left-swipe) svg {
+		width: calc(100% - 12px);
+		height: 52px;
+		padding-block: 16px;
+		border-radius: 26px;
+		color: var(--action-color);
+		background-color: var(--secondary);
+		transition:
+			color 150ms,
+			background-color 150ms;
+	}
+	& article .armed svg {
+		color: white;
+		background-color: var(--action-color);
 	}
 	& .actions {
 		overflow: hidden;
 		padding-bottom: 16px;
 		animation: expand 0.3s ease-out;
 	}
-	& [data-person-id] .actions {
+	& .person-tools {
+		display: grid;
+		grid-template-rows: 1fr;
+		transition: grid-template-rows 0.3s ease-out;
 		margin-left: 76px;
+	}
+	& .person-tools[inert] {
+		grid-template-rows: 0fr;
+	}
+	& .person-tools .actions {
+		min-height: 0;
+		padding: 0;
+		display: flex;
+		align-items: start;
+		animation: none;
+		gap: 4px;
+	}
+	& .person-tools .actions button {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 36px;
+		margin-bottom: 16px;
+		padding: 8px;
+	}
+	& .person-tools .danger {
+		margin-left: auto;
+	}
+	@media (max-width: 639px) {
+		& .person-tools button span {
+			position: absolute;
+			clip-path: inset(50%);
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+		}
+		& .person-tools {
+			margin-left: min(76px, 15vw);
+		}
 	}
 	& .actions button {
 		border: 1px solid var(--border);
@@ -544,10 +619,14 @@ body:has(.sheet[open]) {
 		border: 1px solid var(--border);
 		font: 400 14px Geist;
 	}
-	& .entry button {
+	& .entry button,
+	& .entry a {
 		padding: 0;
 		text-align: left;
 		background: none;
+	}
+	& [data-person-id] .entry {
+		position: relative;
 	}
 	& .identity {
 		display: grid;
@@ -558,7 +637,16 @@ body:has(.sheet[open]) {
 		gap: 8px;
 		line-height: 16px;
 	}
-	& .identity button:first-child {
+	& .entry a {
+		position: relative;
+		z-index: 1;
+		color: inherit;
+		text-decoration: none;
+		border-radius: 0;
+		justify-self: start;
+		max-width: 100%;
+	}
+	& .identity a {
 		font-size: 16px;
 		font-weight: 600;
 		white-space: nowrap;
@@ -573,6 +661,12 @@ body:has(.sheet[open]) {
 		color: var(--muted-foreground);
 		font: 400 14px/20px Geist;
 		min-height: 40px;
+	}
+	/* Only the avatar and the name rise above the row's action toggle. */
+	& .identity .summary::after {
+		content: "";
+		position: absolute;
+		inset: 0;
 	}
 	& .preview {
 		display: -webkit-box;
@@ -653,6 +747,19 @@ body:has(.sheet[open]) {
 	& .sheet h1 {
 		font: 500 16px/16px Geist;
 		letter-spacing: normal;
+	}
+	& .sheet[role="alertdialog"] h2 {
+		padding-right: 36px;
+		font-size: 18px;
+		margin-bottom: 16px;
+	}
+	& .sheet[role="alertdialog"] p {
+		margin-bottom: 16px;
+	}
+	& .sheet[role="alertdialog"] .danger {
+		background: var(--destructive);
+		color: white;
+		float: right;
 	}
 	& .sheet small {
 		margin-top: 8px;
@@ -744,7 +851,12 @@ body:has(.sheet[open]) {
 			width: 40px;
 		}
 		@media (pointer: coarse) {
+			& .sheet #editor-title {
+				touch-action: none;
+			}
 			& .handle {
+				position: relative;
+				z-index: 1;
 				touch-action: none;
 				cursor: grab;
 				margin: -16px auto -4px;

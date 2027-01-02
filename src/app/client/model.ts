@@ -1,5 +1,7 @@
 import { Schema as S } from "effect"
 import { UiSchema } from "effect/ui"
+import { parseInviteHash } from "../features/people/lib/invite"
+import { extractHashtags } from "../features/people/lib/list-utilities"
 
 const text = S.String
 const Kind = S.Literals(["person", "note", "reminder"])
@@ -16,6 +18,7 @@ const Fields = {
 	images: S.Array(text),
 	removed: S.Array(text),
 	attachments: S.Array(S.File),
+	crop: S.optional(S.File),
 }
 export const Draft = S.Struct({ ...RecordRef, ...Fields })
 export type Draft = typeof Draft.Type
@@ -40,6 +43,7 @@ const Entry = S.Struct({
 	shared: S.Boolean,
 	updated: S.Number,
 	created: S.optional(S.Number),
+	deletedAt: S.optional(S.Number),
 	deleted: S.Boolean,
 	done: S.Boolean,
 })
@@ -50,9 +54,13 @@ const Line = S.Struct({
 	text,
 	call: text,
 	choices: S.Array(Choice),
+	result: S.optional(
+		S.Struct({ title: text, people: S.Array(text), reminders: S.Boolean }),
+	),
 })
 export type Line = typeof Line.Type
 export const Snapshot = S.Struct({
+	loading: S.optional(S.Boolean),
 	account: text,
 	profile: text,
 	locale: S.Literals(["de", "en"]),
@@ -71,6 +79,18 @@ export const Snapshot = S.Struct({
 })
 export type Snapshot = typeof Snapshot.Type
 const Filter = S.Literals(["active", "done", "deleted"])
+const listFilter = { filter: Filter, tag: text }
+export const ListPreferences = S.Struct({
+	people: S.Struct({ ...listFilter, alphabetical: S.Boolean }),
+	notes: S.Struct(listFilter),
+	reminders: S.Struct(listFilter),
+})
+type ListPreferences = typeof ListPreferences.Type
+const defaults: ListPreferences = {
+	people: { filter: "active", tag: "", alphabetical: false },
+	notes: { filter: "active", tag: "" },
+	reminders: { filter: "active", tag: "" },
+}
 const Route = S.Struct({
 	page: S.Literals([
 		"welcome",
@@ -86,6 +106,8 @@ const Route = S.Struct({
 	]),
 	id: text,
 	tab: Kind,
+	step: S.optional(S.Number),
+	validInvite: S.optional(S.Boolean),
 })
 export type Route = typeof Route.Type
 export function route(url: URL): Route {
@@ -102,22 +124,39 @@ export function route(url: URL): Route {
 				case "reminders":
 				case "settings":
 				case "assistant":
-				case "invite":
-				case "tour":
 					return { page, id: "", tab }
+				case "invite":
+					return { page, id: "", tab, validInvite: !!parseInviteHash(url.hash) }
+				case "tour":
+					return {
+						page,
+						id: url.searchParams.get("person") ?? "",
+						tab,
+						step: Number(url.searchParams.get("step") ?? 1),
+					}
 			}
 		}
 	}
 	return { page: "missing", id: "", tab }
 }
 
-const ListEdit = S.Struct({ oldTag: text, name: text, selected: S.Array(text) })
+const ListEdit = S.Struct({
+	oldTag: text,
+	name: text,
+	selected: S.Array(text),
+	search: S.optional(text),
+})
 export const Action = UiSchema.TaggedEnum({
 	SaveList: { list: ListEdit },
 	Billing: {},
 	Save: { draft: Draft },
 	Delete: { ...RecordRef, deleted: S.Boolean },
-	Complete: { personId: text, id: text, done: S.Boolean },
+	Complete: {
+		personId: text,
+		id: text,
+		done: S.Boolean,
+		undo: S.optional(S.Struct({ previous: text, next: text })),
+	},
 	Pin: { personId: text, id: text, pinned: S.Boolean },
 	Profile: {
 		name: text,
@@ -149,8 +188,19 @@ export const Action = UiSchema.TaggedEnum({
 	RemoveDevice: { endpoint: text },
 })
 export type Action = typeof Action.Type
-const Access = S.Struct({ group: text, members: text })
+const Access = S.Struct({
+	group: text,
+	members: text,
+	pending: S.optional(S.Boolean),
+})
+const ListWindow = S.Struct({
+	ranges: S.Array(
+		S.Struct({ start: S.Number, end: S.Number, before: S.Number }),
+	),
+	after: S.Number,
+})
 export const Model = S.Struct({
+	listWindow: S.NullOr(ListWindow),
 	runId: S.Number,
 	route: Route,
 	data: S.NullOr(Snapshot),
@@ -158,6 +208,10 @@ export const Model = S.Struct({
 	online: S.Boolean,
 	updateReady: S.Boolean,
 	query: text,
+	queries: S.Struct({ people: text, notes: text, reminders: text }),
+	preferences: ListPreferences,
+	preferencesLoaded: S.Boolean,
+	otherTabFilter: Filter,
 	filter: Filter,
 	alphabetical: S.Boolean,
 	expanded: text,
@@ -165,6 +219,7 @@ export const Model = S.Struct({
 	busy: S.Boolean,
 	error: text,
 	notice: text,
+	undo: S.optional(Action),
 	access: S.Array(Access),
 	tag: text,
 	list: S.NullOr(ListEdit),
@@ -188,12 +243,17 @@ export function initial(
 ): Model {
 	return {
 		runId: 0,
+		listWindow: null,
 		route: location,
 		data: null,
 		today,
 		online,
 		updateReady: false,
 		query: "",
+		queries: { people: "", notes: "", reminders: "" },
+		preferences: defaults,
+		preferencesLoaded: false,
+		otherTabFilter: "active",
 		filter: "active",
 		alphabetical: false,
 		expanded: "",
@@ -213,17 +273,25 @@ export function initial(
 const outcomes = {
 	Go: { to: text, replace: S.optional(S.Boolean) },
 	Sharing: { access: S.Array(Access) },
-	Saved: { notice: text },
+	Saved: {
+		notice: text,
+		undo: S.optional(Action),
+		profileSaved: S.optional(S.Boolean),
+		savedTag: S.optional(text),
+	},
 	Failed: { error: text, written: S.optional(S.Boolean) },
 }
 export const Outcome = UiSchema.TaggedEnum(outcomes)
 export const Message = UiSchema.TaggedEnum({
+	ListWindow: { listWindow: ListWindow },
 	...outcomes,
 	Top: {},
 	DismissLocal: {},
+	DismissNotice: {},
 	Completed: { runId: S.Number, result: Outcome },
 	Changed: { data: Snapshot },
 	Navigated: { route: Route },
+	PreferencesLoaded: { account: text, preferences: S.NullOr(ListPreferences) },
 	Clock: { today: text, online: S.Boolean },
 	UpdateReady: {},
 	Search: { query: text },
@@ -241,24 +309,85 @@ export const Message = UiSchema.TaggedEnum({
 })
 export type Message = typeof Message.Type
 
+function globalList({ page }: Route) {
+	return page === "people" || page === "notes" || page === "reminders"
+		? page
+		: undefined
+}
+
+// The active toolbar owns the current values. Keep the other screens' values
+// across navigation, and leave search text out of browser storage.
+export function listSettings(m: Model): ListPreferences {
+	const page = globalList(m.route)
+	if (!page) return m.preferences
+	const { filter, tag, alphabetical } = m
+	return {
+		...m.preferences,
+		[page]: page === "people" ? { filter, tag, alphabetical } : { filter, tag },
+	}
+}
+
 export function update(m: Model, event: Message): Model {
 	switch (event._tag) {
+		case "ListWindow":
+			return { ...m, listWindow: event.listWindow }
 		case "Changed":
 			return {
 				...(m.data && m.data.account !== event.data.account
 					? { ...initial(m.route, m.today, m.online), runId: m.runId + 1 }
 					: m),
 				data: event.data,
+				error:
+					!event.data.loading && (m.data?.loading || !m.data) ? "" : m.error,
 			}
 		case "DismissLocal":
 			return m.data ? { ...m, data: { ...m.data, localOnly: false } } : m
-		case "Navigated":
+		case "DismissNotice":
+			return { ...m, notice: "", undo: undefined }
+		case "PreferencesLoaded": {
+			if (m.data?.account !== event.account || m.preferencesLoaded) return m
+			const preferences = event.preferences ?? listSettings(m)
+			const page = globalList(m.route)
+			return {
+				...m,
+				preferences,
+				preferencesLoaded: true,
+				...(page && preferences[page]),
+			}
+		}
+		case "Navigated": {
+			const from = globalList(m.route)
+			const to = globalList(event.route)
+			const preferences = listSettings(m)
+			const createdPerson =
+				m.busy &&
+				m.draft?.kind === "person" &&
+				!m.draft.id &&
+				event.route.page === "person"
+			const queries = from
+				? { ...m.queries, [from]: createdPerson ? "" : m.query }
+				: m.queries
+			const samePerson =
+				m.route.page === "person" &&
+				event.route.page === "person" &&
+				m.route.id === event.route.id
+			const switchTabs = m.route.tab !== event.route.tab
 			return {
 				...initial(event.route, m.today, m.online),
+				preferences,
+				preferencesLoaded: m.preferencesLoaded,
+				queries,
+				...(to && { ...preferences[to], query: queries[to] }),
+				...(samePerson && {
+					query: m.query,
+					filter: switchTabs ? m.otherTabFilter : m.filter,
+					otherTabFilter: switchTabs ? m.filter : m.otherTabFilter,
+				}),
 				runId: m.runId + 1,
 				data: m.data,
 				updateReady: m.updateReady,
 			}
+		}
 		case "Clock":
 			return { ...m, today: event.today, online: event.online }
 		case "UpdateReady":
@@ -311,10 +440,13 @@ export function update(m: Model, event: Message): Model {
 				...m,
 				busy: false,
 				draft: null,
-				profile: null,
+				profile: event.profileSaved ? null : m.profile,
+				query:
+					m.route.page === "person" && m.draft && !m.draft.id ? "" : m.query,
 				notice: event.notice,
+				undo: event.undo,
 				list: null,
-				tag: m.list ? "" : m.tag,
+				tag: event.savedTag ?? m.tag,
 				prompt: "",
 				expanded: "",
 			}
@@ -334,31 +466,44 @@ export function update(m: Model, event: Message): Model {
 export function visible(m: Model, kind: Kind) {
 	const entries = m.data?.entries ?? []
 	const q = m.query.trim().toLocaleLowerCase()
-	const names = new Map(
-		entries.filter(e => e.kind === "person" && !e.deleted).map(e => [e.id, e]),
-	)
+	const detail = m.route.page === "person"
+	const tag = m.tag.toLowerCase()
+	const people = new Map<string, Entry>()
+	if (kind !== "person") {
+		for (const e of entries) {
+			if (
+				e.kind === "person" &&
+				!e.deleted &&
+				(!tag || extractHashtags(e.content).includes(tag))
+			)
+				people.set(e.id, e)
+		}
+	}
 	return entries
-		.filter(
-			e =>
-				e.kind === kind &&
-				(kind === "person" || names.has(e.personId)) &&
-				(m.route.page !== "person" || m.route.id === e.personId) &&
-				(e.deleted ? "deleted" : e.done ? "done" : "active") === m.filter &&
-				(!m.tag ||
-					names
-						.get(e.personId)
-						?.content.toLowerCase()
-						.split(/\s+/)
-						.includes(m.tag)) &&
-				`${e.name} ${e.content} ${names.get(e.personId)?.name ?? ""}`
-					.toLocaleLowerCase()
-					.includes(q),
-		)
+		.filter(e => {
+			if (e.kind !== kind || (detail && m.route.id !== e.personId)) return false
+			if ((e.deleted ? "deleted" : e.done ? "done" : "active") !== m.filter)
+				return false
+			const person = kind === "person" ? e : people.get(e.personId)
+			if (!person) return false
+			if (kind === "person" && tag && !extractHashtags(e.content).includes(tag))
+				return false
+			return (
+				!q ||
+				e.content.toLocaleLowerCase().includes(q) ||
+				(!detail &&
+					(person.name.toLocaleLowerCase().includes(q) ||
+						e.name.toLocaleLowerCase().includes(q)))
+			)
+		})
 		.sort((a, b) => {
 			if (kind === "person" && m.alphabetical)
 				return a.name.localeCompare(b.name)
+			if (m.filter === "deleted") return (b.deletedAt ?? 0) - (a.deletedAt ?? 0)
+			if (kind === "note")
+				return (b.created ?? b.updated) - (a.created ?? a.updated)
 			if (kind === "reminder" && m.filter === "active")
-				return a.date.localeCompare(b.date) || b.updated - a.updated
-			return Number(b.pinned) - Number(a.pinned) || b.updated - a.updated
+				return a.date.localeCompare(b.date)
+			return b.updated - a.updated
 		})
 }

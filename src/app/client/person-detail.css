@@ -1,0 +1,72 @@
+.tilly .person-detail {
+	& .person {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 24px;
+	}
+	@media (min-width: 768px) {
+		& .person {
+			flex-direction: row;
+			margin-top: 48px;
+		}
+	}
+	& .person-info {
+		width: 100%;
+		min-width: 0;
+	}
+	& .person-info strong {
+		color: var(--primary);
+	}
+	& .person-avatar {
+		flex: none;
+		padding: 0;
+	}
+	& .person :is(.initial, .photo) {
+		width: 192px;
+		height: 192px;
+		max-height: none;
+		object-fit: cover;
+		border-radius: 50%;
+		margin: 0;
+	}
+	& .person-options {
+		display: grid;
+		gap: 8px;
+		margin-top: 20px;
+		overflow-wrap: anywhere;
+	}
+	& .person-options :is(button, summary) {
+		display: block;
+		width: 100%;
+		border: 1px solid var(--border);
+		border-radius: 24px;
+		text-align: left;
+		padding: 9px 16px;
+		font: 500 14px/20px Geist;
+	}
+	& .person-options summary::after {
+		content: "+";
+		float: right;
+	}
+	& .person-options details[open] summary::after {
+		content: "−";
+	}
+	& .person-options details button {
+		border: none;
+	}
+	& .person-options > .danger {
+		color: var(--destructive-foreground, white);
+		background: var(--destructive);
+	}
+	& .person-options > button:last-child {
+		margin-top: 12px;
+		text-align: center;
+	}
+	& .switcher .menu button {
+		display: flex;
+		align-items: center;
+		width: 100%;
+		gap: 8px;
+	}
+}

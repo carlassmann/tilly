@@ -9,6 +9,112 @@ import type { Action, Line } from "./model"
 function parse(raw: string): TillyUIMessage {
 	return JSON.parse(raw)
 }
+
+type ToolPart = Exclude<TillyUIMessage["parts"][number], { type: "text" }>
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+// Saved outputs are untyped JSON. Keep only a short, plain-text preview in the UI.
+function completed(
+	{ type, output }: ToolPart,
+	locale: string,
+): Line | undefined {
+	if (!isRecord(output)) return
+	const t = (en: string, de: string) => (locale === "de" ? de : en)
+	function card(title: string, detail: string, people: string[] = []): Line {
+		return {
+			user: false,
+			text: detail.length > 180 ? `${detail.slice(0, 180)}…` : detail,
+			call: "",
+			choices: [],
+			result: { title, people, reminders: type.includes("Reminder") },
+		}
+	}
+	if (typeof output.error === "string")
+		return card(t("Action failed", "Aktion fehlgeschlagen"), output.error)
+	if (output.cancelled === true) return card(t("Cancelled", "Abgebrochen"), "")
+	switch (type) {
+		case "tool-userQuestion": {
+			if (typeof output.question !== "string") return
+			const answer = output.answerLabel ?? output.answer
+			if (typeof answer === "string") return card(output.question, answer)
+			if (typeof answer === "boolean")
+				return card(output.question, answer ? t("Yes", "Ja") : t("No", "Nein"))
+			return
+		}
+		case "tool-listPeople":
+		case "tool-listNotes":
+		case "tool-listReminders": {
+			const [items, label] =
+				type === "tool-listPeople"
+					? [output.people, t("People", "Personen")]
+					: type === "tool-listNotes"
+						? [output.notes, t("Notes", "Notizen")]
+						: [output.reminders, t("Reminders", "Erinnerungen")]
+			if (!Array.isArray(items)) return
+			const people = new Set<string>()
+			for (const item of items) {
+				if (!isRecord(item)) continue
+				const person = type === "tool-listPeople" ? item : item.person
+				if (isRecord(person) && typeof person.id === "string")
+					people.add(person.id)
+				if (people.size === 3) break
+			}
+			return card(
+				`${label}: ${items.length}`,
+				typeof output.searchQuery === "string" ? output.searchQuery : "",
+				[...people],
+			)
+		}
+		case "tool-getPersonDetails": {
+			if (
+				typeof output.name !== "string" ||
+				typeof output.personId !== "string"
+			)
+				return
+			const notes = Array.isArray(output.notes) ? output.notes.length : 0
+			const reminders = Array.isArray(output.reminders)
+				? output.reminders.length
+				: 0
+			return card(
+				output.name,
+				t(
+					`Notes: ${notes} · Reminders: ${reminders}`,
+					`Notizen: ${notes} · Erinnerungen: ${reminders}`,
+				),
+				[output.personId],
+			)
+		}
+	}
+	const current = output.current
+	if (!isRecord(current)) return
+	const title = {
+		"tool-createPerson": t("Person added", "Person hinzugefügt"),
+		"tool-updatePerson": t("Person updated", "Person aktualisiert"),
+		"tool-deletePerson": t("Person deleted", "Person gelöscht"),
+		"tool-addNote": t("Note added", "Notiz hinzugefügt"),
+		"tool-editNote": t("Note updated", "Notiz aktualisiert"),
+		"tool-deleteNote": t("Note deleted", "Notiz gelöscht"),
+		"tool-addReminder": t("Reminder added", "Erinnerung hinzugefügt"),
+		"tool-updateReminder":
+			current.done === true
+				? t("Reminder completed", "Erinnerung erledigt")
+				: t("Reminder updated", "Erinnerung aktualisiert"),
+		"tool-removeReminder": t("Reminder deleted", "Erinnerung gelöscht"),
+	}[type]
+	const detail = current.name ?? current.content ?? current.text
+	if (typeof title !== "string" || typeof detail !== "string") return
+	const date =
+		typeof current.dueAtDate === "string" ? `${current.dueAtDate} · ` : ""
+	return card(
+		title,
+		date + detail,
+		typeof current.personId === "string" ? [current.personId] : [],
+	)
+}
+
 export function lines(messages: Iterable<string>, locale: string) {
 	const result: Line[] = []
 	const yesNo = [
@@ -19,6 +125,11 @@ export function lines(messages: Iterable<string>, locale: string) {
 		try {
 			const msg = parse(raw)
 			for (const p of msg.parts) {
+				if (p.type !== "text" && p.state === "output-available") {
+					const line = completed(p, locale)
+					if (line) result.push(line)
+					continue
+				}
 				if (p.type === "text")
 					result.push({
 						user: msg.role === "user",
@@ -26,6 +137,7 @@ export function lines(messages: Iterable<string>, locale: string) {
 						call: "",
 						choices: [],
 					})
+				if (msg.role !== "assistant") continue
 				if (p.type === "tool-createPerson" && p.state === "input-available")
 					result.push({
 						user: false,
@@ -38,7 +150,15 @@ export function lines(messages: Iterable<string>, locale: string) {
 						user: false,
 						text: p.input.question,
 						call: p.toolCallId,
-						choices: p.input.options?.length ? p.input.options : yesNo,
+						choices: p.input.options
+							? [
+									...p.input.options,
+									{
+										label: locale === "de" ? "Abbrechen" : "Cancel",
+										value: false,
+									},
+								]
+							: yesNo,
 					})
 			}
 		} catch {
@@ -46,6 +166,28 @@ export function lines(messages: Iterable<string>, locale: string) {
 		}
 	}
 	return result
+}
+
+export async function answerQuestion(
+	input: Parameters<typeof userQuestionExecute>[0],
+	value: string | boolean,
+	locale: string,
+) {
+	// Option values are strings. Only a question with options reserves false for Cancel.
+	if (input.options) {
+		if (value === false)
+			return {
+				cancelled: true,
+				reason:
+					locale === "de"
+						? "Benutzer hat die Frage abgebrochen"
+						: "User cancelled the question",
+			}
+		const option = input.options.find(o => o.value === value)
+		if (typeof value !== "string" || !option) return
+		return userQuestionExecute(input, value, option.label)
+	}
+	if (typeof value === "boolean") return userQuestionExecute(input, value)
 }
 
 export function resetStaleChat(me: Account) {
@@ -126,32 +268,31 @@ export async function chat(
 		})
 	}
 	const messages = Array.from(history, parse)
+	// A confirmation must target exactly one pending assistant call.
+	let pending: ToolPart | undefined
 	for (const msg of messages) {
+		if (msg.role !== "assistant") continue
 		for (const part of msg.parts) {
-			if (
-				!("toolCallId" in part) ||
-				part.toolCallId !== a.call ||
-				part.state !== "input-available"
-			)
-				continue
-			const add = createAddToolResult(messages, send)
-			if (part.type === "tool-userQuestion")
-				return add({
-					toolCallId: a.call,
-					output: await userQuestionExecute(
-						part.input,
-						a.value,
-						part.input.options?.find(o => o.value === a.value)?.label,
-					),
-				})
-			if (part.type === "tool-createPerson")
-				return add({
-					toolCallId: a.call,
-					output:
-						a.value === true
-							? await createPerson(me, part.input)
-							: { cancelled: true, reason: "Declined" },
-				})
+			if (part.type === "text" || part.toolCallId !== a.call) continue
+			if (pending || part.state !== "input-available") return
+			pending = part
 		}
 	}
+	const add = createAddToolResult(messages, send)
+	if (pending?.type === "tool-userQuestion") {
+		const output = await answerQuestion(
+			pending.input,
+			a.value,
+			root.language ?? "en",
+		)
+		if (!output) return
+		return add({ toolCallId: a.call, output })
+	}
+	if (pending?.type === "tool-createPerson" && typeof a.value === "boolean")
+		return add({
+			toolCallId: a.call,
+			output: a.value
+				? await createPerson(me, pending.input)
+				: { cancelled: true, reason: "Declined" },
+		})
 }

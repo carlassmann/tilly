@@ -1,0 +1,89 @@
+.tilly {
+	& .search summary.filter-active {
+		border-radius: 50%;
+		color: var(--primary-foreground);
+		background: var(--primary);
+	}
+
+	& .toolbar .menu {
+		max-height: 60dvh;
+		overflow-y: auto;
+		color: var(--foreground);
+	}
+
+	& .switcher .menu button {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+	}
+
+	& .switcher .has-due {
+		position: relative;
+	}
+
+	& .switcher .has-due::after {
+		content: "";
+		position: absolute;
+		top: 7px;
+		left: 23px;
+		width: 8px;
+		height: 8px;
+		background: var(--primary);
+		border-radius: 50%;
+		box-shadow: 0 0 0 1px var(--background);
+	}
+
+	& .list-filters fieldset {
+		margin-bottom: 12px;
+	}
+
+	& .list-filters legend,
+	& .list-options label {
+		font-size: 13px;
+		font-weight: 550;
+		color: var(--muted-foreground);
+		margin-bottom: 4px;
+	}
+
+	& .list-options select {
+		color: var(--foreground);
+		padding: 8px;
+		margin-bottom: 4px;
+	}
+
+	& .list-filters [aria-pressed="true"],
+	& .switcher [aria-current] {
+		background: var(--muted);
+		color: color-mix(in oklch, var(--primary), var(--foreground) 25%);
+	}
+
+	& .list-members {
+		max-height: min(16rem, 35dvh);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		margin-block: 8px;
+	}
+
+	& .list-editor .list-members .list-member {
+		margin: 0;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 10px 0;
+		cursor: pointer;
+		overflow-wrap: anywhere;
+	}
+
+	& .list-member input[type="checkbox"] {
+		margin: 0;
+		width: 18px;
+		height: 18px;
+		flex-shrink: 0;
+	}
+
+	& .list-empty h2 {
+		overflow-wrap: anywhere;
+		margin-bottom: 8px;
+	}
+}

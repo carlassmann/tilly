@@ -72,11 +72,51 @@ test("hashtag summary transformations", () => {
 	`)
 })
 
+test("editing tags keeps line breaks, indentation and unrelated spacing", () => {
+	const summary =
+		"Met  at work #Team\n\n  Call Tuesday\r\nAsk #team, then #team2"
+	expect({
+		remove: JSON.stringify(removeHashtagFromSummary(summary, "#team")),
+		rename: JSON.stringify(
+			replaceHashtagInSummary(summary, "#team", "#friends"),
+		),
+		repeated: JSON.stringify(
+			removeHashtagFromSummary("One #team #TEAM two\n#team\nThree", "#team"),
+		),
+		unchanged: JSON.stringify(removeHashtagFromSummary(summary, "")),
+	}).toMatchInlineSnapshot(`
+	  {
+	    "remove": ""Met  at work\\n\\n  Call Tuesday\\r\\nAsk, then #team2"",
+	    "rename": ""Met  at work #friends\\n\\n  Call Tuesday\\r\\nAsk #friends, then #team2"",
+	    "repeated": ""One two\\n\\nThree"",
+	    "unchanged": ""Met  at work #Team\\n\\n  Call Tuesday\\r\\nAsk #team, then #team2"",
+	  }
+	`)
+})
+
 describe("bulk tag operations", () => {
 	let owner: co.loaded<typeof UserAccount>
 
 	beforeEach(async () => {
 		owner = await createAccount({ isCurrentActive: true })
+	})
+
+	test("creating a list appends its tag without flattening summaries", async () => {
+		const summary = "First  meeting\n\n  Bring photos"
+		const person = await seedPerson(owner, { name: "Ada", summary })
+		await addTagToNewlySelectedPeople({
+			oldTag: "",
+			newTag: "#friends",
+			selectedPeople: new Set([person.$jazz.id]),
+			initialSelectedPeople: new Set(),
+			allPeople: [person],
+			me: owner,
+		})
+		expect(person.summary).toMatchInlineSnapshot(`
+		  "First  meeting
+
+		    Bring photos #friends"
+		`)
 	})
 
 	test("removeTagFromDeselectedPeople strips tag from unselected people", async () => {

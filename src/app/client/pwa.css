@@ -1,0 +1,65 @@
+.tilly .pwa {
+	& .pwa-hint,
+	& .pwa-settings[hidden],
+	& [hidden] {
+		display: none;
+	}
+	& .pwa-ready,
+	& .pwa-offline,
+	& .pwa-update,
+	& .pwa-hint {
+		margin-bottom: 1rem;
+		padding: 0.65rem 1rem;
+		background: var(--muted);
+		border-radius: 1rem;
+		font-size: 0.875rem;
+	}
+	& .pwa-offline summary {
+		cursor: pointer;
+		font-weight: 600;
+	}
+	& .pwa-offline small,
+	& .pwa-settings small[role]:not(:empty) {
+		margin-block: 0.5rem;
+	}
+	& .pwa-settings > button {
+		place-self: start;
+	}
+	& .pwa-update:not([hidden]) {
+		display: flex;
+	}
+	@media (pointer: coarse) and (display-mode: browser) {
+		& .pwa-hint:not([hidden]) {
+			display: flex;
+		}
+	}
+	& .pwa-update,
+	& .pwa-hint {
+		align-items: center;
+		justify-content: end;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+		& small {
+			flex: 1 1 10rem;
+			color: var(--foreground);
+		}
+	}
+	& .pwa-guide {
+		width: min(26rem, 92vw);
+		padding: 1.5rem;
+		border-radius: 1.25rem;
+		background: var(--card);
+		color: var(--card-foreground);
+		font-size: 1rem;
+		box-shadow: var(--shadow);
+		&::backdrop {
+			background: rgb(0 0 0 / 40%);
+		}
+		& p {
+			margin-block: 1rem;
+		}
+		& form {
+			text-align: right;
+		}
+	}
+}

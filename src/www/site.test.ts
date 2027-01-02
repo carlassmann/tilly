@@ -1,6 +1,45 @@
 import { expect, test } from "bun:test"
 import { pages } from "./site"
 
+test("localized navigation, blog return links and Markdown fragments", async () => {
+	const routes = pages({ guide: false, origin: "https://site.test" })
+	const output = []
+	for (const lang of ["en", "de"]) {
+		const post = await routes.get(`/${lang}/blog/self-hosting`)!()
+		const privacy = await routes.get(`/${lang}/privacy`)!()
+		output.push({
+			navigation: post.html.match(/<nav .*?<\/nav>/)?.[0],
+			back: post.html.match(/<main[^>]*>(<a .*?<\/a>)<h1>/)?.[1],
+			post: post.html.match(/<h[23] id="(?:deployment|3-|bonus-)[^"]+">/g),
+			rights: privacy.html.match(/<h2 id="[^"]+">[^<]*\((?:GDPR|DSGVO)\)/)?.[0],
+		})
+	}
+	expect(output).toMatchInlineSnapshot(`
+	  [
+	    {
+	      "back": "<a href="/en/blog" class="back-to-blog">← Back to blog</a>",
+	      "navigation": "<nav aria-label="Main navigation"><a href="/en/#features">Features</a><a href="/en/#experience">Experience</a><a href="/en/#faq">FAQ</a><a href="/en/blog">Blog</a></nav>",
+	      "post": [
+	        "<h2 id="deployment-steps">",
+	        "<h3 id="3-get-google-gemini-api-key">",
+	        "<h2 id="bonus-skip-website">",
+	      ],
+	      "rights": "<h2 id="your-rights-gdpr">Your Rights (GDPR)",
+	    },
+	    {
+	      "back": "<a href="/de/blog" class="back-to-blog">← Zurück zum Blog</a>",
+	      "navigation": "<nav aria-label="Hauptnavigation"><a href="/de/#features">Funktionen</a><a href="/de/#experience">Tarife</a><a href="/de/#faq">FAQ</a><a href="/de/blog">Blog</a></nav>",
+	      "post": [
+	        "<h2 id="deployment-schritte">",
+	        "<h3 id="3-google-gemini-api-schlüssel-besorgen">",
+	        "<h2 id="bonus-website-überspringen">",
+	      ],
+	      "rights": "<h2 id="deine-rechte-dsgvo">Deine Rechte (DSGVO)",
+	    },
+	  ]
+	`)
+})
+
 test("public routes render localized documents without client JavaScript", async () => {
 	const routes = pages({ guide: false, origin: "https://site.test" })
 	const output = []

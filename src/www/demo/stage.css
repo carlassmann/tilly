@@ -1,0 +1,29 @@
+.site .demo-preview {
+	grid-area: 1 / 1;
+	position: relative;
+	z-index: 1;
+	border-radius: 2.8rem;
+	border: 9px solid #08292c;
+	background: var(--light) center top / cover no-repeat var(--background);
+	display: grid;
+	align-items: end;
+	justify-content: center;
+	padding-bottom: 20%;
+	font-weight: 600;
+	text-shadow: 0 0 4px var(--background);
+	pointer-events: none;
+}
+.site .demo-preview + iframe {
+	grid-area: 1 / 1;
+}
+@media (prefers-color-scheme: dark) {
+	.site .demo-preview {
+		background-image: var(--dark);
+	}
+}
+@media (max-width: 780px) {
+	.site .demo-preview {
+		border-width: 5px;
+		border-radius: 1.5rem;
+	}
+}

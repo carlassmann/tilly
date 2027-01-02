@@ -42,6 +42,45 @@ export const resolve = {
 } as const satisfies ResolveQuery<typeof UserAccount>
 export type Account = co.loaded<typeof UserAccount, typeof resolve>
 
+// Slow or offline replicas can resolve the directory before nested journals.
+export const directoryQuery = {
+	root: { people: list },
+} as const satisfies ResolveQuery<typeof UserAccount>
+export function directory(
+	me: co.loaded<typeof UserAccount, typeof directoryQuery>,
+): Snapshot {
+	const entries: Entry[] = []
+	for (const p of me.root.people) {
+		if (!p.$isLoaded || p.deletedAt) continue
+		const id = p.$jazz.id
+		entries.push({
+			...blank("person", id, ""),
+			id,
+			name: p.name,
+			content: p.summary ?? "",
+			updated: p.updatedAt.getTime(),
+			deleted: false,
+			done: false,
+			shared: !isPersonAdmin(p),
+		})
+	}
+	return {
+		loading: true,
+		account: me.$jazz.id,
+		entries,
+		locale: me.root.language ?? "en",
+		profile: "",
+		signedIn: false,
+		plus: false,
+		chat: [],
+		generating: false,
+		chatError: "",
+		time: "",
+		timezone: "",
+		devices: [],
+	}
+}
+
 export function snapshot(
 	me: Account,
 	signedIn: boolean,
@@ -64,6 +103,7 @@ export function snapshot(
 			images: p.avatar?.$isLoaded ? [p.avatar.$jazz.id] : [],
 			content: p.summary ?? "",
 			deleted: !!p.deletedAt,
+			deletedAt: p.deletedAt?.getTime(),
 			done: false,
 			updated: p.updatedAt.getTime(),
 			created: p.createdAt.getTime(),
@@ -72,7 +112,13 @@ export function snapshot(
 			if (!n.$isLoaded || seen.has(n.$jazz.id)) continue
 			seen.add(n.$jazz.id)
 			entries.push({
-				...blank("note", personId, ""),
+				...blank(
+					"note",
+					personId,
+					new Date(n.createdAt ?? n.$jazz.createdAt).toLocaleDateString(
+						"sv-SE",
+					),
+				),
 				id: n.$jazz.id,
 				shared,
 				name: n.title ?? "",
@@ -80,6 +126,8 @@ export function snapshot(
 				content: n.content,
 				pinned: !!n.pinned,
 				deleted: !!n.deletedAt,
+				deletedAt: n.deletedAt?.getTime(),
+				created: n.createdAt?.getTime() ?? n.$jazz.createdAt,
 				done: false,
 				updated: n.updatedAt.getTime(),
 			})
@@ -95,6 +143,7 @@ export function snapshot(
 				unit: r.repeat?.unit ?? "",
 				interval: String(r.repeat?.interval ?? 1),
 				deleted: !!r.deletedAt,
+				deletedAt: r.deletedAt?.getTime(),
 				done: r.done,
 				updated: r.updatedAt.getTime(),
 			})
@@ -156,13 +205,14 @@ export class StorageUnconfirmed extends Error {}
 export async function write(
 	me: Account,
 	a: Extract<Action, { _tag: "Save" | "Delete" | "Complete" | "Pin" }>,
+	rescheduled?: (previous: string, next: string) => void,
 ) {
 	// A reload after navigation must see the write, even without a sync peer.
 	let sync = me.$jazz.raw.core.node.syncManager
 	let writes = sync.trackDirtyCoValues()
 	let created
 	try {
-		created = await applyWrite(me, a)
+		created = await applyWrite(me, a, rescheduled)
 	} catch (error) {
 		writes.done()
 		throw error
@@ -190,15 +240,26 @@ export async function write(
 async function applyWrite(
 	me: Account,
 	a: Extract<Action, { _tag: "Save" | "Delete" | "Complete" | "Pin" }>,
+	rescheduled?: (previous: string, next: string) => void,
 ) {
 	switch (a._tag) {
-		case "Complete":
-			await updateReminder(me, {
+		case "Complete": {
+			const { current, previous } = await updateReminder(me, {
 				personId: a.personId,
 				reminderId: a.id,
-				done: a.done,
+				...(a.undo
+					? { dueAtDate: a.undo.previous, expectedDueAtDate: a.undo.next }
+					: { done: a.done }),
 			})
+			if (
+				a.done &&
+				!a.undo &&
+				previous.repeat &&
+				previous.dueAtDate !== current.dueAtDate
+			)
+				rescheduled?.(previous.dueAtDate, current.dueAtDate)
 			return
+		}
 		case "Pin":
 			await updateNote(me, {
 				personId: a.personId,
@@ -259,6 +320,26 @@ async function applyWrite(
 			)
 				throw new Error("Choose a person and enter text.")
 			if (kind === "note") {
+				const createdAt = new Date()
+				if (date) {
+					const [year, month, day] = date.split("-").map(Number)
+					createdAt.setFullYear(year, month - 1, day)
+					if (createdAt.toLocaleDateString("sv-SE") !== date)
+						throw new Error("Invalid date")
+				}
+				const original = me.root.people.find(
+					p => p.$isLoaded && p.$jazz.id === personId,
+				)
+				const note =
+					id && original?.$isLoaded
+						? original.notes.find(n => n.$isLoaded && n.$jazz.id === id)
+						: undefined
+				const changed =
+					date &&
+					note?.$isLoaded &&
+					new Date(note.createdAt ?? note.$jazz.createdAt).toLocaleDateString(
+						"sv-SE",
+					) !== date
 				const imageFiles = files.length ? files : undefined
 				const removedImageIds = a.draft.removed.length
 					? [...a.draft.removed]
@@ -267,6 +348,7 @@ async function applyWrite(
 					await updateNote(me, {
 						personId,
 						noteId: id,
+						createdAt: changed ? createdAt.toISOString() : undefined,
 						content,
 						pinned,
 						imageFiles,
@@ -275,6 +357,7 @@ async function applyWrite(
 				else
 					await createNote(me, {
 						personId,
+						createdAt,
 						content,
 						pinned,
 						title: "",

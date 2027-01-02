@@ -93,8 +93,21 @@ function spring(stiffness: number, damping: number) {
 const settle = spring(500, 35)
 const rebound = spring(300, 25)
 
+function haptic() {
+	if (navigator.vibrate) return navigator.vibrate(10)
+	// Safari supplies native tactile feedback for switch controls.
+	const toggle = document.createElement("input")
+	if (!("switch" in toggle)) return
+	toggle.type = "checkbox"
+	toggle.setAttribute("switch", "")
+	toggle.hidden = true
+	document.body.append(toggle)
+	toggle.click()
+	toggle.remove()
+}
 export const Sheet = gesture("Sheet", (node, signal) => {
 	if (!(node instanceof HTMLDialogElement)) return
+	const trigger = document.activeElement
 	node.showModal()
 	// Browsers can force-close on repeated Escape. Only the model dismisses
 	// this editor: a failed save must leave its draft and alert visible.
@@ -106,6 +119,38 @@ export const Sheet = gesture("Sheet", (node, signal) => {
 		{ signal },
 	)
 	const close = node.querySelector<HTMLButtonElement>(".close")!
+	if (node.getAttribute("role") === "alertdialog") {
+		node.querySelector<HTMLButtonElement>(".panel button")?.focus()
+	} else if (matchMedia("(pointer:fine)").matches) {
+		node
+			.querySelector<HTMLElement>(
+				"form input:not([type=file],[type=hidden],[type=checkbox],[disabled]), form textarea, form select",
+			)
+			?.focus()
+	}
+	node.addEventListener(
+		"keydown",
+		event => {
+			if (
+				event.defaultPrevented ||
+				event.isComposing ||
+				(event.target instanceof Element &&
+					event.target.closest("dialog") !== node) ||
+				event.repeat ||
+				event.shiftKey ||
+				event.altKey ||
+				event.key !== "Enter" ||
+				!(event.ctrlKey || event.metaKey) ||
+				close.disabled
+			)
+				return
+			const form = node.querySelector("form")
+			if (!form || form.querySelector('[type="submit"]:disabled')) return
+			event.preventDefault()
+			form.requestSubmit()
+		},
+		{ signal },
+	)
 	let closing = false
 	let dispatched = false
 	function dismiss() {
@@ -157,9 +202,17 @@ export const Sheet = gesture("Sheet", (node, signal) => {
 	const handle = node.querySelector<HTMLElement>(".handle")!
 	let start = 0,
 		offset = 0
-	handle.addEventListener(
+	node.addEventListener(
 		"pointerdown",
 		e => {
+			if (
+				!e.isPrimary ||
+				!(
+					e.target instanceof Element &&
+					e.target.closest(".handle,#editor-title")
+				)
+			)
+				return
 			handle.setPointerCapture(e.pointerId)
 			start = e.clientY
 			offset = 0
@@ -171,7 +224,7 @@ export const Sheet = gesture("Sheet", (node, signal) => {
 		e => {
 			if (!handle.hasPointerCapture(e.pointerId)) return
 			const distance = Math.max(0, e.clientY - start)
-			if (distance > 100 !== offset > 100) navigator.vibrate?.(10)
+			if (distance > 100 !== offset > 100) haptic()
 			offset = distance
 			node.style.translate = `0 ${offset}px`
 		},
@@ -199,10 +252,30 @@ export const Sheet = gesture("Sheet", (node, signal) => {
 		},
 		{ signal },
 	)
-	signal.addEventListener("abort", () => node.close())
+	signal.addEventListener("abort", () => {
+		node.close()
+		if (trigger instanceof HTMLElement && trigger.isConnected)
+			trigger.focus({ preventScroll: true })
+	})
 })
 
 let active: (() => void) | undefined
+export const TouchSurface = gesture("Touch surface", (_, signal) => {
+	// Safari needs a capturing listener to continue delivering repeated swipes.
+	document.addEventListener("touchstart", () => {}, {
+		capture: true,
+		passive: true,
+		signal,
+	})
+	document.addEventListener(
+		"pointerdown",
+		event => {
+			if (!(event.target instanceof Element && event.target.closest("article")))
+				active?.()
+		},
+		{ signal },
+	)
+})
 export const Swipe = gesture("Swipe row", (node, signal) => {
 	const front = node.querySelector<HTMLElement>(".front")!
 	let x = 0,
@@ -211,13 +284,15 @@ export const Swipe = gesture("Swipe row", (node, signal) => {
 		origin = 0,
 		armed = false,
 		moved = false,
+		rejected = false,
 		ignoreUntil = 0
 	let action: HTMLButtonElement | null = null
 	let sound: AudioContext | undefined
 	function feedback() {
-		navigator.vibrate?.(10)
+		haptic()
 		if (!window.AudioContext) return
 		const ctx = (sound ??= new AudioContext())
+		if (ctx.state === "suspended") void ctx.resume().catch(() => {})
 		const tone = ctx.createOscillator(),
 			gain = ctx.createGain(),
 			now = ctx.currentTime
@@ -258,6 +333,7 @@ export const Swipe = gesture("Swipe row", (node, signal) => {
 			y = e.clientY
 			origin = x
 			moved = false
+			rejected = false
 			front.getAnimations().forEach(a => a.cancel())
 		},
 		{ signal },
@@ -265,10 +341,15 @@ export const Swipe = gesture("Swipe row", (node, signal) => {
 	front.addEventListener(
 		"pointermove",
 		e => {
-			if (e.pointerType !== "touch" || !e.isPrimary) return
+			if (e.pointerType !== "touch" || !e.isPrimary || rejected) return
 			const dx = e.clientX - start
 			if (!moved) {
-				if (Math.abs(dx) < Math.max(6, Math.abs(e.clientY - y))) return
+				const dy = Math.abs(e.clientY - y)
+				if (Math.abs(dx) < 15 && dy < 15) return
+				if (Math.abs(dx) < dy * 2) {
+					rejected = true
+					return
+				}
 				front.setPointerCapture(e.pointerId)
 				moved = true
 				active = snap
@@ -285,7 +366,7 @@ export const Swipe = gesture("Swipe row", (node, signal) => {
 			}
 			action = next
 			const threshold = node.clientWidth * 0.5
-			const distance = Math.abs(delta)
+			const distance = action ? Math.abs(delta) : 0
 			if (armed !== distance > threshold) {
 				armed = !armed
 				feedback()

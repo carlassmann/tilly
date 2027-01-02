@@ -4,6 +4,8 @@ import { BrowserHost, Html } from "effect/ui/html"
 import { Message, Model, initial, route, update } from "./model"
 import { Execute, Navigate, browser, open, today } from "./runtime"
 import { view } from "./view"
+import { listPreferences } from "./list-preferences"
+import { captureInstall } from "./pwa"
 import "./style.css"
 
 const dismissLocal = Command.make(
@@ -18,6 +20,7 @@ const dismissLocal = Command.make(
 
 export function mount(root: HTMLElement) {
 	const program = Effect.gen(function* () {
+		yield* captureInstall
 		const runtime = yield* open
 		const Tilly = Html.component({
 			name: "Tilly",
@@ -27,7 +30,12 @@ export function mount(root: HTMLElement) {
 			.make({
 				init: () =>
 					initial(route(new URL(location.href)), today(), navigator.onLine),
-				subscriptions: () => [runtime.changes, browser, runtime.upgrades],
+				subscriptions: ({ model }) => [
+					runtime.changes,
+					browser,
+					runtime.upgrades,
+					listPreferences(model),
+				],
 				update: ($, event) => {
 					if (event._tag === "DismissLocal")
 						return $.evolve(update($.model, event)).run(dismissLocal.make({}))

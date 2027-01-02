@@ -41,9 +41,9 @@ test("touch gestures distinguish reveal, commit, rebound and dismiss", async ({
 	await expect(page.locator(".front")).toBeVisible()
 	await drag(".front", 90, 0)
 	await expect(page.locator(".right-swipe")).toHaveJSProperty("inert", false)
-	await expect(page.locator("dialog")).toHaveCount(0)
+	await expect(page.locator("dialog[open]")).toHaveCount(0)
 	await drag(".front", 195, 0)
-	const sheet = page.locator("dialog")
+	const sheet = page.locator("dialog.sheet")
 	await expect(sheet).toBeVisible()
 	await expect(page.getByTestId(testIds.note.formContentInput)).toBeVisible()
 	await sheet.evaluate(async node =>
@@ -58,12 +58,96 @@ test("touch gestures distinguish reveal, commit, rebound and dismiss", async ({
 	await expect(sheet).toHaveCount(0)
 })
 
+test("person tools open from blank space and summary, only the avatar and name navigate", async ({
+	page,
+}) => {
+	await page.goto("/app/people")
+	const { id } = await createPerson(page, { name: "Jo", summary: "Designer" })
+	await page.getByTestId(testIds.nav.peopleTab).tap()
+	const row = page.getByTestId(testIds.person.listItem)
+	const links = row.getByRole("link", { name: "Jo" })
+	await expect(links).toHaveCount(2)
+	const name = await links.last().boundingBox()
+	if (!name) throw Error("Missing person name")
+	await page.touchscreen.tap(name.x + name.width + 20, name.y + name.height / 2)
+	await expect(row.locator(".actions")).toBeVisible()
+	await expect(page).toHaveURL(/people$/)
+	await row
+		.locator(".actions")
+		.getByRole("button", { name: "Note", exact: true })
+		.tap()
+	await expect(page.getByTestId(testIds.note.formContentInput)).toBeVisible()
+	await page.keyboard.press("Escape")
+	await expect(page.locator("dialog.sheet")).toHaveCount(0)
+	await row.getByText("Designer").tap()
+	await expect(row.locator(".actions")).toBeHidden()
+	const time = await row.locator(".identity small").boundingBox()
+	if (!time) throw Error("Missing timestamp")
+	await page.touchscreen.tap(time.x + time.width / 2, time.y + time.height / 2)
+	await row.getByRole("button", { name: "Collapse" }).tap()
+	await expect(row.locator(".actions")).toBeHidden()
+	for (const link of [links.first(), links.last()]) {
+		await link.tap()
+		await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
+		await page.goBack()
+		await expect(row.locator(".actions")).toBeHidden()
+	}
+})
+
+test("swipe colors follow the activation threshold before release", async ({
+	page,
+}) => {
+	await page.goto("/app/people")
+	await createPerson(page, { name: "Emma", summary: "Designer" })
+	await page.getByTestId(testIds.nav.peopleTab).tap()
+	const row = page.locator(".front")
+	await expect(row).toBeVisible()
+	const box = await row.boundingBox()
+	if (!box) throw Error("Missing row")
+	const client = await page.context().newCDPSession(page)
+	for (const direction of [1, -1]) {
+		const icon = page.locator(
+			direction === 1 ? ".right-swipe svg" : ".left-swipe svg",
+		)
+		const idle = await icon.evaluate(node => ({
+			background: getComputedStyle(node).backgroundColor,
+			color: getComputedStyle(node).color,
+		}))
+		expect(idle.background).not.toBe(idle.color)
+		const touch = (type: "touchStart" | "touchMove", distance: number) =>
+			client.send("Input.dispatchTouchEvent", {
+				type,
+				touchPoints: [
+					{
+						x: box.x + box.width * (0.5 + direction * (distance - 0.3)),
+						y: box.y + box.height / 2,
+					},
+				],
+			})
+		await touch("touchStart", 0)
+		await touch("touchMove", 0.4)
+		await expect(icon).toHaveCSS("background-color", idle.background)
+		await touch("touchMove", 0.65)
+		await expect(icon).toHaveCSS("background-color", idle.color)
+		await expect(icon).toHaveCSS("color", "rgb(255, 255, 255)")
+		await touch("touchMove", 0.35)
+		await expect(icon).toHaveCSS("background-color", idle.background)
+		await expect(icon).toHaveCSS("color", idle.color)
+		await client.send("Input.dispatchTouchEvent", {
+			type: "touchCancel",
+			touchPoints: [],
+		})
+	}
+	await expect(row).toBeVisible()
+	await expect(page.locator("dialog[open]")).toHaveCount(0)
+})
+
 test("reduced motion skips the sheet transition and Escape dismisses", async ({
 	page,
 }) => {
 	await page.emulateMedia({ reducedMotion: "reduce" })
 	await page.goto("/app/people")
-	const sheet = page.locator("dialog")
+	const sheet = page.locator("dialog.sheet")
 	await page.getByTestId(testIds.person.newButton).tap()
 	await expect(sheet).toHaveCSS("animation-name", "none")
 	await page.keyboard.press("Escape")

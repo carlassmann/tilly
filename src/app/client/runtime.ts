@@ -5,7 +5,7 @@ import {
 	PUBLIC_JAZZ_SYNC_SERVER,
 	PUBLIC_ENABLE_PAYWALL,
 } from "#shared/public-env"
-import { Effect, Fiber, Queue, Stream, Schema } from "effect"
+import { Effect, Fiber, Queue, Stream, Schema, Schedule } from "effect"
 import { Command, Subscription } from "effect/ui"
 import {
 	JazzClerkAuth,
@@ -18,6 +18,7 @@ import { JazzBrowserContextManager } from "jazz-tools/browser"
 
 import { UserAccount } from "#shared/schema/user"
 import { getOrRestoreInviteData } from "../features/people/lib/invite"
+import { normalizeHashtag } from "../features/people/lib/list-operations"
 import {
 	acceptPersonInvite,
 	createPersonInviteLink,
@@ -37,6 +38,8 @@ import { syncRemindersToServiceWorker } from "../lib/service-worker"
 import { Action, Message, Outcome, route } from "./model"
 import {
 	type Account,
+	directory,
+	directoryQuery,
 	resolve,
 	snapshot,
 	write,
@@ -55,8 +58,17 @@ export function today(timeZone?: string) {
 	return new Date().toLocaleDateString("sv-SE", { timeZone })
 }
 function visit(path: string, replace = false) {
-	history[replace ? "replaceState" : "pushState"](null, "", path)
-	window.scrollTo(0, 0)
+	const tab =
+		location.pathname.startsWith("/app/people/") &&
+		path.startsWith(`${location.pathname}?tab=`)
+	if (!replace && !tab)
+		history.replaceState({ ...history.state, scroll: window.scrollY }, "")
+	history[replace || tab ? "replaceState" : "pushState"](
+		tab ? history.state : null,
+		"",
+		path,
+	)
+	if (!tab) window.scrollTo(0, 0)
 	return Message.Navigated({ route: route(new URL(location.href)) })
 }
 export class Navigate extends Command.Service<Navigate>()("tilly/Navigate", {
@@ -75,7 +87,8 @@ export class Navigate extends Command.Service<Navigate>()("tilly/Navigate", {
 					})
 					return Message.Top()
 				}
-				if (to === "/app/people") localStorage.setItem("tilly:started", "1")
+				if (to === "/app/people" || to === "/app/settings")
+					localStorage.setItem("tilly:started", "1")
 				return visit(to, replace)
 			}),
 		),
@@ -101,17 +114,39 @@ function events(
 	)
 }
 export const browser = events("browser", emit => {
-	const navigate = () =>
+	const previous = history.scrollRestoration
+	history.scrollRestoration = "manual"
+	let frame = 0
+	const navigate = () => {
 		emit(Message.Navigated({ route: route(new URL(location.href)) }))
+		cancelAnimationFrame(frame)
+		const top = history.state?.scroll ?? 0
+		frame = requestAnimationFrame(() => {
+			frame = requestAnimationFrame(() => {
+				window.scrollTo(0, top)
+				frame = 0
+			})
+		})
+	}
 	const clock = () =>
 		emit(Message.Clock({ today: today(), online: navigator.onLine }))
 	const timer = setInterval(clock, 60000)
+	let lastScroll = 0
+	const saveScroll = () => {
+		if (frame || performance.now() - lastScroll < 150) return
+		lastScroll = performance.now()
+		history.replaceState({ ...history.state, scroll: window.scrollY }, "")
+	}
+	window.addEventListener("scrollend", saveScroll)
 	window.addEventListener("popstate", navigate)
 	window.addEventListener("online", clock)
 	window.addEventListener("offline", clock)
 	document.addEventListener("visibilitychange", clock)
 	return () => {
+		cancelAnimationFrame(frame)
+		history.scrollRestoration = previous
 		clearInterval(timer)
+		window.removeEventListener("scrollend", saveScroll)
 		window.removeEventListener("popstate", navigate)
 		window.removeEventListener("online", clock)
 		window.removeEventListener("offline", clock)
@@ -130,11 +165,14 @@ export const open = Effect.gen(function* () {
 	// A hosted sign-in must resolve the returning identity before allowing edits.
 	// Ordinary launches can open the local account while Clerk connects.
 	const url = new URL(location.href)
-	if (url.searchParams.has("signed-in")) {
+	const returning = url.searchParams.has("signed-in")
+	if (returning) {
 		yield* Fiber.join(loading)
 		yield* Effect.promise(() => JazzClerkAuth.initializeAuth(clerk))
 		url.searchParams.delete("signed-in")
 		history.replaceState(null, "", url)
+		if (url.pathname === "/app/invite") getOrRestoreInviteData()
+		if (clerk.user) localStorage.setItem("tilly:started", "1")
 	}
 	yield* Effect.acquireRelease(
 		Effect.promise(() =>
@@ -158,15 +196,22 @@ export const open = Effect.gen(function* () {
 	)
 	if (
 		route(new URL(location.href)).page === "welcome" &&
-		(localStorage.getItem("tilly:started") ||
-			(yield* Effect.promise(legacyTourSkipped)))
+		(localStorage.getItem("tilly:started") === "1" ||
+			(localStorage.getItem("tilly:started") === null &&
+				(yield* Effect.promise(legacyTourSkipped))))
 	)
 		visit("/app/people", true)
 	let current: Account | undefined
 	let connected = false
 	let refreshAuth = () => {}
 	yield* Effect.gen(function* () {
-		yield* Fiber.join(loading)
+		yield* Fiber.join(loading).pipe(
+			Effect.catch(() =>
+				Effect.tryPromise(() => clerk.load()).pipe(
+					Effect.retry({ schedule: Schedule.spaced("15 seconds") }),
+				),
+			),
+		)
 		const target = clerk.user?.unsafeMetadata
 		if (
 			isClerkCredentials(target) &&
@@ -192,13 +237,49 @@ export const open = Effect.gen(function* () {
 		!!clerk.session?.checkAuthorization({ plan: "plus" })
 	let update = async () => {}
 	const changes = events("jazz", emit => {
+		let resumeInvite =
+			returning && url.pathname === "/app/invite" && !!clerk.user
 		let cleaned = false
 		let registered = false
 		let previous = ""
+		let stopDirectory: (() => void) | undefined
+		const preview = setTimeout(() => {
+			if (current) return
+			stopDirectory = UserAccount.subscribe(
+				context.me.$jazz.id,
+				{ resolve: directoryQuery, loadAs: context.me },
+				me => {
+					if (!current) emit(Message.Changed({ data: directory(me) }))
+				},
+			)
+		}, 500)
+		const slow = setTimeout(() => {
+			if (!current)
+				emit(
+					Message.Failed({
+						error: navigator.language.startsWith("de")
+							? "Das Journal lädt noch. Prüfe deine Verbindung."
+							: "Still loading your journal. Check your connection.",
+					}),
+				)
+		}, 12000)
+		function stopPreview() {
+			clearTimeout(preview)
+			clearTimeout(slow)
+			stopDirectory?.()
+			stopDirectory = undefined
+		}
 		const publish = (me: Account) => {
 			current = me
+			stopPreview()
 			resetStaleChat(me)
-			const data = snapshot(me, connected && !!clerk.user, plus())
+			const data = snapshot(
+				me,
+				connected
+					? !!clerk.user
+					: manager.getAuthSecretStorage().isAuthenticated,
+				plus(),
+			)
 			installGuide(data.locale)
 			if (!cleaned) {
 				cleaned = true
@@ -218,6 +299,11 @@ export const open = Effect.gen(function* () {
 				}),
 			)
 			const assistant = me.root.assistant
+			if (resumeInvite && connected && location.pathname === "/app/invite") {
+				resumeInvite = false
+				if (getOrRestoreInviteData())
+					emit(Message.Run({ action: Action.Accept() }))
+			}
 			if (
 				location.pathname === "/app/assistant" &&
 				document.visibilityState === "visible" &&
@@ -257,7 +343,7 @@ export const open = Effect.gen(function* () {
 				if (settings && settings.latestReminderDueDate !== latest)
 					settings.$jazz.set("latestReminderDueDate", latest)
 			}
-			if (!registered && data.signedIn && navigator.onLine) {
+			if (!registered && connected && data.signedIn && navigator.onLine) {
 				registered = true
 				void register(me).catch(error =>
 					console.warn("Push registration failed", error),
@@ -288,6 +374,7 @@ export const open = Effect.gen(function* () {
 		document.addEventListener("visibilitychange", refresh)
 		return () => {
 			clearInterval(stale)
+			stopPreview()
 			refreshAuth = () => {}
 			navigator.serviceWorker?.removeEventListener(
 				"controllerchange",
@@ -320,11 +407,12 @@ export const open = Effect.gen(function* () {
 				watch()
 				ready()
 				update = async () => {
+					if (!registration.waiting) return location.reload()
 					sw.addEventListener("controllerchange", () => location.reload(), {
 						once: true,
 						signal,
 					})
-					registration.waiting?.postMessage({ type: "SKIP_WAITING" })
+					registration.waiting.postMessage({ type: "SKIP_WAITING" })
 				}
 			})
 			.catch(error => console.error("Offline installation failed", error))
@@ -349,7 +437,35 @@ export const open = Effect.gen(function* () {
 					case "Delete":
 					case "Pin":
 					case "Complete": {
-						const created = await write(me, action)
+						const touring = location.pathname === "/app/tour"
+						let undo: Action | undefined
+						const created = await write(me, action, (previous, next) => {
+							if (action._tag === "Complete") {
+								undo = Action.Complete({
+									...action,
+									done: false,
+									undo: { previous, next },
+								})
+								notice =
+									(root.language === "de"
+										? "Nächste Erinnerung: "
+										: "Next reminder: ") +
+									new Date(next + "T12:00").toLocaleDateString(
+										root.language ?? "en",
+									)
+							}
+						})
+						if (undo) return Message.Saved({ notice, undo })
+						if (touring && action._tag === "Save") {
+							const step = { person: 3, note: 4, reminder: 5 }[
+								action.draft.kind
+							]
+							const person = created || action.draft.personId
+							return Message.Go({
+								to: `/app/tour?step=${step}&person=${encodeURIComponent(person)}`,
+								replace: true,
+							})
+						}
 						if (created) return Message.Go({ to: `/app/people/${created}` })
 						notice = root.language === "de" ? "Gespeichert" : "Saved"
 						break
@@ -371,11 +487,16 @@ export const open = Effect.gen(function* () {
 									: "Reload when online to sign in.",
 							)
 						if (location.pathname === "/app/invite") getOrRestoreInviteData()
-						const redirect =
-							location.origin +
-							(location.pathname === "/app/invite"
-								? "/app/invite?signed-in"
-								: "/app/people?signed-in")
+						const destination = new URL(location.href)
+						if (
+							!["/app/invite", "/app/settings", "/app/assistant"].includes(
+								destination.pathname,
+							)
+						)
+							destination.pathname = "/app/people"
+						destination.hash = ""
+						destination.search = "?signed-in"
+						const redirect = destination.href
 						const options = {
 							signInForceRedirectUrl: redirect,
 							signUpForceRedirectUrl: redirect,
@@ -385,6 +506,7 @@ export const open = Effect.gen(function* () {
 						break
 					}
 					case "SignOut":
+						localStorage.setItem("tilly:started", "0")
 						await clerk.signOut({ redirectUrl: "/app" })
 						break
 					case "Account":
@@ -472,6 +594,7 @@ export const open = Effect.gen(function* () {
 								})),
 								...getPendingInviteGroups(p).map(g => ({
 									group: g.groupId,
+									pending: true,
 									members: g.createdAt.toLocaleDateString(),
 								})),
 							],
@@ -490,9 +613,13 @@ export const open = Effect.gen(function* () {
 						const invite = getOrRestoreInviteData()
 						if (!invite || !clerk.user) throw new Error("Invalid invitation")
 						const result = await acceptPersonInvite(me, invite)
-						localStorage.removeItem("tilly:pending-invite")
+						sessionStorage.removeItem("tilly:pending-invite")
 						if (result.status === "revoked")
-							throw new Error("Invitation revoked")
+							throw new Error(
+								root.language === "de"
+									? "Diese Einladung wurde widerrufen. Bitte um einen neuen Link."
+									: "Invitation revoked. Ask for a new link.",
+							)
 						return Message.Go({
 							to: `/app/people/${invite.personId}`,
 							replace: true,
@@ -508,7 +635,14 @@ export const open = Effect.gen(function* () {
 						await update()
 						break
 				}
-				return Message.Saved({ notice })
+				return Message.Saved({
+					notice,
+					profileSaved: action._tag === "Profile",
+					savedTag:
+						action._tag === "SaveList"
+							? normalizeHashtag(action.list.name)
+							: undefined,
+				})
 			}).pipe(
 				Effect.catch(e =>
 					Effect.succeed(

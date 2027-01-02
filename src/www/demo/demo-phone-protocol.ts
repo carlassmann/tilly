@@ -14,6 +14,7 @@ type StageMessage = {
 	locale: "en" | "de"
 	sceneIndex: number
 	progress: number
+	resume?: boolean
 }
 
 function fromDemo(data: unknown): data is Record<string, unknown> {
@@ -40,7 +41,7 @@ function parseStageMessage(data: unknown): StageMessage | null {
 		!Number.isFinite(progress)
 	)
 		return null
-	return { locale, sceneIndex, progress }
+	return { locale, sceneIndex, progress, resume: data.resume === true }
 }
 
 // What the phone tells the page: it has started, the visitor took over, or

@@ -1,0 +1,28 @@
+#demo .tilly .notice {
+	position: fixed;
+	inset: 8px 8px auto;
+	z-index: 4;
+	padding: 12px 12px 12px 60px;
+	border-radius: 24px;
+	white-space: pre-line;
+	font-size: 14px;
+	background: url("/app/icons/icon-192x192.png") 12px center / 36px no-repeat
+		color-mix(in srgb, var(--background) 85%, transparent);
+	box-shadow: var(--shadow);
+	backdrop-filter: blur(20px);
+	pointer-events: none;
+}
+#demo .notice::first-line {
+	font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+	#demo .notice {
+		animation: demo-notification 0.5s ease-out;
+	}
+}
+@keyframes demo-notification {
+	from {
+		transform: translateY(-120%);
+		opacity: 0;
+	}
+}

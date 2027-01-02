@@ -39,6 +39,7 @@ let createNoteInput = S.Struct({
 })
 
 type CreateNoteInput = typeof createNoteInput.Type & {
+	createdAt?: Date
 	imageFiles?: File[]
 }
 
@@ -59,7 +60,7 @@ async function createNote(
 			title: input.title,
 			content: input.content,
 			pinned: input.pinned ?? false,
-			createdAt: now,
+			createdAt: input.createdAt ?? now,
 			updatedAt: now,
 		},
 		person.$jazz.owner,

@@ -37,6 +37,7 @@ let updateReminderInput = S.Struct({
 })
 
 type UpdateReminderInput = typeof updateReminderInput.Type & {
+	expectedDueAtDate?: string
 	deletedAt?: Date | undefined
 }
 
@@ -59,6 +60,14 @@ async function updateReminder(
 
 	let reminder = await Reminder.load(input.reminderId, { loadAs: worker })
 	if (!reminder.$isLoaded) throw errors.REMINDER_NOT_FOUND
+	if (
+		input.expectedDueAtDate !== undefined &&
+		(reminder.dueAtDate !== input.expectedDueAtDate ||
+			reminder.done ||
+			reminder.deletedAt ||
+			!reminder.repeat)
+	)
+		throw new Error("This reminder has changed.")
 
 	let previous: ReminderCurrent = serializeReminder(reminder, input.personId)
 

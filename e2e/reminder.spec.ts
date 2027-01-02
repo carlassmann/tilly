@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { bootApp, skipTourIfShown, gotoPeople } from "./setup-helpers"
 import { createPerson } from "./person-helpers"
+import { testIds } from "../src/shared/lib/test-ids"
 import {
 	createReminder,
 	deleteReminder,
@@ -8,6 +9,29 @@ import {
 	listReminders,
 	markReminderDone,
 } from "./reminder-helpers"
+
+test("completing a daily reminder offers Undo and restores its date", async ({
+	page,
+}) => {
+	await page.goto("/app/people")
+	await createPerson(page, { name: "Jo" })
+	await page.locator(".switcher summary").click()
+	await page.getByTestId(testIds.person.remindersTab).click()
+	await page.getByTestId(testIds.reminder.newButton).click()
+	await page.getByTestId(testIds.reminder.formTextInput).fill("Call Jo")
+	await page.getByTestId(testIds.reminder.formDueInput).fill("2027-01-02")
+	await page.getByRole("switch").check()
+	await page.getByTestId(testIds.reminder.formSubmit).click()
+	const row = page.getByTestId(testIds.reminder.listItem)
+	await expect(row).toContainText("1/2/2027")
+	await row.click()
+	await row.getByTestId(testIds.reminder.doneToggle).click()
+	await expect(row).toContainText("1/3/2027")
+	const undo = page.getByRole("button", { name: "Undo" })
+	await expect(undo).toBeInViewport()
+	await undo.click()
+	await expect(row).toContainText("1/2/2027")
+})
 
 test("reminder CRUD on a person: create → edit → delete", async ({ page }) => {
 	await bootApp(page)

@@ -14,6 +14,7 @@ import {
 import { resolve, snapshot, write } from "#app/client/jazz"
 import { view } from "#app/client/view"
 import "#app/client/style.css"
+import "./phone.css"
 import { createDemoWorld, showFrame } from "./demo-account"
 import {
 	demoFrameAt,
@@ -52,6 +53,7 @@ export function mountDemo(root: HTMLElement) {
 					world.account.$jazz.ensureLoaded({ resolve }),
 				)
 				let chat: Line[] = []
+				let visitorChat: Line[] = []
 				let notice = ""
 				const line = (text: string, user = false): Line => ({
 					user,
@@ -93,17 +95,18 @@ export function mountDemo(root: HTMLElement) {
 							let scene = -1
 							let driving = false
 							let raf = 0
-							function display({ sceneIndex, progress }: StageMessage) {
+							let heardFromStage = false
+							function display({ sceneIndex, progress, resume }: StageMessage) {
 								if (
 									!demoSceneIds[sceneIndex] ||
-									(driving && sceneIndex === scene)
+									(driving && !resume && sceneIndex === scene)
 								)
 									return
 								driving = false
 								scene = sceneIndex
 								const frame = demoFrameAt(locale, scene, progress)
 								showFrame(world, frame)
-								chat = frame.chat.entries.map(entry)
+								chat = [...frame.chat.entries.map(entry), ...visitorChat]
 								notice = frame.notification
 									? [frame.notification.title, frame.notification.body].join(
 											"\n",
@@ -125,33 +128,57 @@ export function mountDemo(root: HTMLElement) {
 									emit(Message.Prompt({ text: frame.chat.draft }))
 								cancelAnimationFrame(raf)
 								raf = requestAnimationFrame(() => {
-									for (const row of root.querySelectorAll<HTMLElement>(
-										"[data-reminder-id]",
-									)) {
-										const swipe = frame.swipe
-										const front = row.querySelector<HTMLElement>(".front")
-										if (!front) continue
-										front.style.transform =
-											swipe &&
-											row.dataset.reminderId ===
-												world.reminders[swipe.reminder].$jazz.id
-												? `translateX(${swipe.amount * 100}%)`
-												: ""
-									}
+									const reminder = root.querySelector<HTMLElement>(
+										`[data-reminder-id="${world.reminders.sarahFollowUp.$jazz.id}"]`,
+									)
+									if (reminder) previewSwipe(reminder, frame.swipe?.amount ?? 0)
+									// Short phone viewports can put the saved item behind the nav.
+									const saved =
+										frame.dialog || target.page !== "person"
+											? null
+											: target.tab === "reminder"
+												? reminder
+												: root.querySelector(
+														`[data-note-id="${world.notes.sarahInterview.$jazz.id}"]`,
+													)
+									const bottom =
+										root.querySelector("nav")?.getBoundingClientRect().top ??
+										innerHeight
 									window.scrollTo(
 										0,
 										target.page === "assistant"
 											? document.body.scrollHeight
-											: 0,
+											: saved
+												? Math.max(
+														0,
+														scrollY +
+															saved.getBoundingClientRect().bottom -
+															bottom +
+															12,
+													)
+												: 0,
 									)
+									const field = root.querySelector("textarea")
+									if (field) field.scrollTop = field.scrollHeight
 								})
 							}
 							function receive(e: MessageEvent) {
 								if (e.origin !== location.origin || e.source !== parent) return
 								const message = parseStageMessage(e.data)
-								if (message) display(message)
+								if (!message) return
+								display(message)
+								if (!heardFromStage) {
+									heardFromStage = true
+									post({ type: "ready" })
+								}
 							}
-							const takeover = () => {
+							const takeover = (event: Event) => {
+								if (!event.isTrusted || driving) return
+								cancelAnimationFrame(raf)
+								const preview = root.querySelector<HTMLElement>(
+									"[data-preview-swipe]",
+								)
+								if (preview) previewSwipe(preview, 0)
 								driving = true
 								post({ type: "visitor" })
 							}
@@ -159,9 +186,12 @@ export function mountDemo(root: HTMLElement) {
 								account = me
 								emit(state())
 							})
-							const wheel = forwardWheel(window, deltaY =>
-								post({ type: "scroll", deltaY }),
-							)
+							const wheel =
+								parent === window
+									? undefined
+									: forwardWheel(window, deltaY =>
+											post({ type: "scroll", deltaY }),
+										)
 							window.addEventListener("message", receive)
 							window.addEventListener("pointerdown", takeover, true)
 							window.addEventListener("keydown", takeover, true)
@@ -176,7 +206,7 @@ export function mountDemo(root: HTMLElement) {
 							post({ type: "ready" })
 							return Effect.sync(() => {
 								stop()
-								wheel()
+								wheel?.()
 								cancelAnimationFrame(raf)
 								window.removeEventListener("message", receive)
 								window.removeEventListener("pointerdown", takeover, true)
@@ -202,9 +232,8 @@ export function mountDemo(root: HTMLElement) {
 											})
 										: Message.Saved({ notice: "" })
 								}
-								case "Send":
-									chat = [
-										...chat,
+								case "Send": {
+									const exchange = [
 										line(action.text, true),
 										line(
 											locale === "de"
@@ -212,8 +241,15 @@ export function mountDemo(root: HTMLElement) {
 												: "Open Tilly to start your own conversation.",
 										),
 									]
+									visitorChat.push(...exchange)
+									chat = [...chat, ...exchange]
+									requestAnimationFrame(() =>
+										window.scrollTo(0, document.body.scrollHeight),
+									)
 									return state()
+								}
 								case "Clear":
+									visitorChat = []
 									chat = []
 									return state()
 								default:
@@ -240,7 +276,8 @@ export function mountDemo(root: HTMLElement) {
 						init: () => initial(path({ kind: "people" }), date, true),
 						subscriptions: () => [frames],
 						update: ($, event) => {
-							if (event._tag === "Go")
+							if (event._tag === "Go") {
+								window.scrollTo(0, 0)
 								return $.evolve(
 									update(
 										$.model,
@@ -249,6 +286,7 @@ export function mountDemo(root: HTMLElement) {
 										}),
 									),
 								)
+							}
 							if (event._tag === "Run")
 								return $.evolve({ ...$.model, prompt: "", confirm: null }).run(
 									DemoWrite.make({ action: event.action }),
@@ -263,4 +301,16 @@ export function mountDemo(root: HTMLElement) {
 			}),
 		),
 	)
+}
+
+function previewSwipe(row: HTMLElement, amount: number) {
+	const front = row.querySelector<HTMLElement>(".front")
+	const action = row.querySelector<HTMLElement>(".right-swipe")
+	if (!front || !action) return
+	row.toggleAttribute("data-preview-swipe", amount > 0)
+	front.style.transform = amount ? `translateX(${amount * 100}%)` : ""
+	action.classList.toggle("armed", amount > 0.5)
+	action.style.width = amount
+		? `${Math.max(64, row.clientWidth * amount - 6)}px`
+		: ""
 }
