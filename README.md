@@ -10,12 +10,12 @@ Tilly is an open-source relationship journal. Keep notes, set reminders and shar
   <table>
     <tr>
       <td width="50%">
-        <img src="./public/images/screenshots/en-chat.webp" alt="Tilly Chat demo showing conversation turning into organized memories" style="max-height: 400px; width: 100%; object-fit: contain;">
-        <p><em>Tilly Chat: Turn conversations into organized memories and reminders</em></p>
+        <img src="./docs/desktop.webp" alt="Tilly's people list on desktop" style="max-height: 400px; width: 100%; object-fit: contain;">
+        <p><em>Desktop</em></p>
       </td>
       <td width="50%">
         <img src="./public/images/screenshots/en-people.webp" alt="People list view" style="max-height: 400px; width: 100%; object-fit: contain;">
-        <p><em>Your people, organized and accessible</em></p>
+        <p><em>Mobile</em></p>
       </td>
     </tr>
   </table>

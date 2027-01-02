@@ -208,7 +208,7 @@ export function initial(
 export const Message = UiSchema.TaggedEnum({
 	Changed: { data: Snapshot },
 	Navigated: { route: Route },
-	Go: { to: text },
+	Go: { to: text, replace: S.optional(S.Boolean) },
 	Clock: { today: text, online: S.Boolean },
 	UpdateReady: {},
 	Search: { query: text },

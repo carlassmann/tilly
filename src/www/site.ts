@@ -272,6 +272,7 @@ export function pages(options: { guide: boolean; origin: string }) {
 		const home = `/${lang}/`
 		const posts = readdirSync("src/content/blog", { withFileTypes: true })
 			.filter(dir => dir.isDirectory())
+			.sort((a, b) => a.name.localeCompare(b.name, "en"))
 			.map(dir => ({
 				slug: dir.name,
 				...read(`src/content/blog/${dir.name}/${lang}.md`),

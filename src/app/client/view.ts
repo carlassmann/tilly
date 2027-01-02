@@ -1,4 +1,5 @@
-import type { Html } from "effect/ui/html"
+import { Result } from "effect"
+import { type Html, Markdown, MarkdownParser } from "effect/ui/html"
 import {
 	PUBLIC_SYNTWIN_ENABLED,
 	PUBLIC_SYNTWIN_ROOM_ID,
@@ -19,6 +20,22 @@ import {
 } from "./model"
 
 type H = Html.H<Message>
+function markdown(h: H, text: string) {
+	let parsed = MarkdownParser.parseMarkdown(text)
+	if (Result.isFailure(parsed)) return h.p.children(text)
+	return Markdown.view(h, parsed.success, {
+		views: {
+			// Don't load remote images embedded in shared notes or model output.
+			Image: (h, image) => h.span.children(image.alt),
+			Link: (h, link, content) =>
+				h.a
+					.attr("href", link.url)
+					.attr("target", "_blank")
+					.attr("rel", "noopener noreferrer")
+					.children(content),
+		},
+	}).class("markdown")
+}
 function photo(h: H, id: string, size = 640) {
 	return h.img
 		.key(id)
@@ -37,7 +54,10 @@ function controls(h: H, m: Model, data: Snapshot) {
 				msg._tag === "Run" && msg.action._tag === "SignIn" ? "" : undefined,
 			)
 			.class(style)
-			.prop("disabled", m.busy)
+			.prop(
+				"disabled",
+				m.busy && !(msg._tag === "Run" && msg.action._tag === "Stop"),
+			)
 			.on("click", msg)
 			.children(label)
 	const run = (action: Action) => Message.Run({ action })
@@ -58,31 +78,74 @@ function controls(h: H, m: Model, data: Snapshot) {
 }
 type UI = ReturnType<typeof controls>
 
+const icons = {
+	people:
+		"M16 20v-2a5 5 0 0 0-5-5H8a5 5 0 0 0-5 5v2M13 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 6.5M18 14a5 5 0 0 1 3 4.5V20",
+	notes:
+		"M6 3h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM14 21v-6h6M8 8h8M8 12h5",
+	reminders:
+		"M5 10a7 7 0 0 1 14 0c0 3 1 5 2 7H3c1-2 2-4 2-7ZM10 20a2.5 2.5 0 0 0 4 0",
+	assistant: "M10 4Q11 12 18 13Q11 14 10 22Q9 14 2 13Q9 12 10 4ZM19 2v6m-3-3h6",
+	settings:
+		"M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M18 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+}
+
+function navigation({ h, m, t, title, go }: UI, due: number) {
+	let current = m.route.page === "person" ? "people" : m.route.page
+	let tabs = [
+		["people", title.person, testIds.nav.peopleTab],
+		["notes", title.note],
+		["reminders", title.reminder, testIds.nav.remindersTab],
+		["assistant", t("Assistant", "Assistent")],
+		["settings", t("Settings", "Einstellungen")],
+	] as const
+	return h.nav
+		.attr("aria-label", t("Main navigation", "Hauptnavigation"))
+		.children(
+			tabs.map(([to, label, id]) =>
+				h.button
+					.key(to)
+					.attr("type", "button")
+					.attr("data-testid", id)
+					.attr("aria-current", current === to ? "page" : undefined)
+					.class(current === to ? "current" : "")
+					.on("click", go(to))
+					.children(
+						h.svg
+							.attrs({
+								viewBox: "0 0 24 24",
+								fill: "none",
+								stroke: "currentColor",
+								"stroke-width": "1.8",
+								"stroke-linecap": "round",
+								"stroke-linejoin": "round",
+								"aria-hidden": "true",
+							})
+							.children(h.path.attr("d", icons[to])),
+						label,
+						to === "reminders" && due
+							? h.span.class("badge").children(String(due))
+							: null,
+					),
+			),
+		)
+}
+
 export function view(h: H, m: Model) {
 	const data = m.data
 	if (!data) return h.p.attr("role", "status").children("Tilly …")
 	const ui = controls(h, m, data)
-	const { t, go, button, run, title, people } = ui
+	const { t, button, run, people } = ui
 	const page = m.route.page
+	const activePeople = new Set(people.map(p => p.id))
 	const due = data.entries.filter(
 		e =>
 			e.kind === "reminder" &&
 			!e.done &&
 			!e.deleted &&
 			e.date <= m.today &&
-			people.some(p => p.id === e.personId),
+			activePeople.has(e.personId),
 	).length
-	const tabs = [
-		["people", title.person, testIds.nav.peopleTab],
-		["notes", title.note],
-		[
-			"reminders",
-			title.reminder + (due ? ` (${due})` : ""),
-			testIds.nav.remindersTab,
-		],
-		["assistant", t("Assistant", "Assistent")],
-		["settings", t("Settings", "Einstellungen")],
-	]
 	const welcome = page === "welcome" || page === "tour"
 	return h.main.class("tilly").children(
 		h.header.children(
@@ -99,18 +162,7 @@ export function view(h: H, m: Model) {
 				? button(t("Update", "Aktualisieren"), run(Action.Upgrade()))
 				: null,
 		),
-		welcome
-			? null
-			: h.nav.children(
-					tabs.map(([to, label, id]) =>
-						button(
-							label,
-							go(to),
-							id,
-							(page === "person" ? "people" : page) === to ? "current" : "",
-						).key(to),
-					),
-				),
+		welcome ? null : navigation(ui, due),
 		m.error ? h.p.class("error").attr("role", "alert").children(m.error) : null,
 		m.notice
 			? h.p
@@ -418,7 +470,10 @@ function listEditor(
 function list(ui: UI, kind: Kind) {
 	const { h, m, t, button, title, add, edit, people, go } = ui
 	const rows = visible(m, kind)
-	const tags = [...new Set(people.flatMap(p => extractHashtags(p.content)))]
+	const tags =
+		m.route.page === "person"
+			? []
+			: [...new Set(people.flatMap(p => extractHashtags(p.content)))]
 	const filters = [
 		"active",
 		...(kind === "reminder" ? ["done" as const] : []),
@@ -561,9 +616,15 @@ function row(ui: UI, e: Entry) {
 										? undefined
 										: testIds.note.content,
 							)
-							.children(e.pinned ? "★ " : "", e.content),
+							.children(
+								e.pinned ? "★ " : "",
+								open && kind === "note"
+									? t("Collapse note", "Notiz einklappen")
+									: e.content,
+							),
 					),
 				),
+			open && kind === "note" ? markdown(h, e.content) : null,
 			!person && e.images.length
 				? h.div.children(
 						e.images
@@ -779,7 +840,7 @@ function assistant({ h, m, data, t, button, run }: UI) {
 				.key(String(i))
 				.class(line.user ? "mine" : "reply")
 				.children(
-					h.p.children(line.text),
+					line.user ? h.p.children(line.text) : markdown(h, line.text),
 					line.choices.map(c =>
 						button(
 							c.label,

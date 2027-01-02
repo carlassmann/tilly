@@ -91,6 +91,7 @@ async function markReminderDone(
 	await row.scrollIntoViewIfNeeded()
 	await row.click()
 	await row.getByTestId(testIds.reminder.doneToggle).click()
+	await expect(row).toHaveCount(0)
 	return { ok: true as const, id: args.reminderId }
 }
 
@@ -104,6 +105,7 @@ async function deleteReminder(
 	await row.scrollIntoViewIfNeeded()
 	await row.click()
 	await row.getByTestId(testIds.reminder.deleteButton).click()
+	await expect(row).toHaveCount(0)
 	return { ok: true as const, id: args.reminderId }
 }
 

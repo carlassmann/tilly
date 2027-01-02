@@ -155,6 +155,23 @@ export async function write(
 	a: Extract<Action, { _tag: "Save" | "Delete" | "Complete" | "Pin" }>,
 	files: File[] = [],
 ) {
+	// A reload after navigation must see the write, even without a sync peer.
+	let sync = me.$jazz.raw.core.node.syncManager
+	let writes = sync.trackDirtyCoValues()
+	try {
+		return await applyWrite(me, a, files)
+	} finally {
+		await Promise.all(
+			Array.from(writes.done(), id => sync.waitForStorageSync(id)),
+		)
+	}
+}
+
+async function applyWrite(
+	me: Account,
+	a: Extract<Action, { _tag: "Save" | "Delete" | "Complete" | "Pin" }>,
+	files: File[],
+) {
 	switch (a._tag) {
 		case "Complete":
 			await updateReminder(me, {

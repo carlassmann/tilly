@@ -5,9 +5,13 @@ import {
 	PUBLIC_JAZZ_SYNC_SERVER,
 	PUBLIC_ENABLE_PAYWALL,
 } from "#shared/public-env"
-import { Effect, Queue, Stream, Schema } from "effect"
+import { Effect, Fiber, Queue, Stream, Schema } from "effect"
 import { Command, Subscription } from "effect/ui"
-import { JazzClerkAuth, generateAuthToken } from "jazz-tools"
+import {
+	JazzClerkAuth,
+	generateAuthToken,
+	isClerkCredentials,
+} from "jazz-tools"
 import { pushRequest } from "../lib/api-client"
 import { download, purge, restoreBackup } from "./backup"
 import { JazzBrowserContextManager } from "jazz-tools/browser"
@@ -33,7 +37,7 @@ import { syncRemindersToServiceWorker } from "../lib/service-worker"
 import { Action, Message, route } from "./model"
 import { type Account, resolve, snapshot, write, saveList } from "./jazz"
 import { hasPlusFlag } from "#shared/lib/plus-flag"
-import { chat } from "./chat"
+import { chat, resetStaleChat } from "./chat"
 import { cleanupAccount } from "../lib/cleanup"
 import { installGuide } from "./guide"
 import { findLatestFutureDate } from "../lib/reminder-utils"
@@ -49,14 +53,14 @@ function visit(path: string, replace = false) {
 	return Message.Navigated({ route: route(new URL(location.href)) })
 }
 export class Navigate extends Command.Service<Navigate>()("tilly/Navigate", {
-	args: { to: Schema.String },
+	args: { to: Schema.String, replace: Schema.optional(Schema.Boolean) },
 	success: Message,
 }) {
 	static readonly layer = this.toLayer(
-		Effect.succeed(({ to }) =>
-			Effect.promise(async () => {
+		Effect.succeed(({ to, replace }) =>
+			Effect.sync(() => {
 				if (to === "/app/people") localStorage.setItem("tilly:started", "1")
-				return visit(to)
+				return visit(to, replace)
 			}),
 		),
 	)
@@ -108,12 +112,18 @@ export const open = Effect.gen(function* () {
 	const clerk = new Clerk(PUBLIC_CLERK_PUBLISHABLE_KEY)
 	const peer = PUBLIC_JAZZ_SYNC_SERVER
 	if (!isPeer(peer)) throw new Error("Invalid Jazz sync URL")
-	const connected = yield* Effect.tryPromise(() => clerk.load()).pipe(
-		Effect.timeout("5 seconds"),
-		Effect.match({ onSuccess: () => true, onFailure: () => false }),
+	const loading = yield* Effect.tryPromise(() => clerk.load()).pipe(
+		Effect.forkScoped,
 	)
-	if (connected)
+	// A hosted sign-in must resolve the returning identity before allowing edits.
+	// Ordinary launches can open the local account while Clerk connects.
+	const url = new URL(location.href)
+	if (url.searchParams.has("signed-in")) {
+		yield* Fiber.join(loading)
 		yield* Effect.promise(() => JazzClerkAuth.initializeAuth(clerk))
+		url.searchParams.delete("signed-in")
+		history.replaceState(null, "", url)
+	}
 	yield* Effect.acquireRelease(
 		Effect.promise(() =>
 			manager.createContext({
@@ -130,11 +140,6 @@ export const open = Effect.gen(function* () {
 		context.logOut,
 		manager.getAuthSecretStorage(),
 	)
-	if (connected)
-		yield* Effect.acquireRelease(
-			Effect.sync(() => auth.registerListener(clerk)),
-			stop => Effect.sync(() => stop?.()),
-		)
 	yield* Effect.acquireRelease(
 		Effect.sync(() => manager.subscribe(() => location.reload())),
 		stop => Effect.sync(() => stop?.()),
@@ -146,6 +151,29 @@ export const open = Effect.gen(function* () {
 	)
 		visit("/app/people", true)
 	let current: Account | undefined
+	let connected = false
+	let refreshAuth = () => {}
+	yield* Effect.gen(function* () {
+		yield* Fiber.join(loading)
+		const target = clerk.user?.unsafeMetadata
+		if (
+			isClerkCredentials(target) &&
+			target.jazzAccountID !== context.me.$jazz.id
+		) {
+			yield* Effect.promise(() => JazzClerkAuth.initializeAuth(clerk))
+			location.reload()
+			return
+		}
+		yield* Effect.acquireRelease(
+			Effect.sync(() => auth.registerListener(clerk)),
+			stop => Effect.sync(() => stop?.()),
+		)
+		connected = true
+		refreshAuth()
+	}).pipe(
+		Effect.catch(() => Effect.void),
+		Effect.forkScoped,
+	)
 	const plus = () =>
 		!PUBLIC_ENABLE_PAYWALL ||
 		hasPlusFlag(clerk.user?.publicMetadata) ||
@@ -166,7 +194,8 @@ export const open = Effect.gen(function* () {
 		let previous = ""
 		const publish = (me: Account) => {
 			current = me
-			const data = snapshot(me, !!clerk.user, plus())
+			resetStaleChat(me)
+			const data = snapshot(me, connected && !!clerk.user, plus())
 			installGuide(data.locale)
 			if (!cleaned) {
 				cleaned = true
@@ -230,6 +259,10 @@ export const open = Effect.gen(function* () {
 		const refresh = () => {
 			if (current) publish(current)
 		}
+		refreshAuth = refresh
+		const stale = setInterval(() => {
+			if (current) resetStaleChat(current)
+		}, 60000)
 		const syncAfterInstall = () => {
 			previous = ""
 			refresh()
@@ -241,6 +274,8 @@ export const open = Effect.gen(function* () {
 		window.addEventListener("online", refresh)
 		document.addEventListener("visibilitychange", refresh)
 		return () => {
+			clearInterval(stale)
+			refreshAuth = () => {}
 			navigator.serviceWorker?.removeEventListener(
 				"controllerchange",
 				syncAfterInstall,
@@ -309,7 +344,7 @@ export const open = Effect.gen(function* () {
 								: [],
 						)
 						uploads = []
-						if (created) return visit(`/app/people/${created}`)
+						if (created) return Message.Go({ to: `/app/people/${created}` })
 						notice = root.language === "de" ? "Gespeichert" : "Saved"
 						break
 					}
@@ -328,8 +363,8 @@ export const open = Effect.gen(function* () {
 							signInForceRedirectUrl:
 								location.origin +
 								(location.pathname === "/app/invite"
-									? "/app/invite"
-									: "/app/people"),
+									? "/app/invite?signed-in"
+									: "/app/people?signed-in"),
 						})
 						break
 					case "SignOut":
@@ -385,11 +420,11 @@ export const open = Effect.gen(function* () {
 					case "Purge":
 						await purge(me, action)
 						if (action._tag === "Purge" && action.kind === "person")
-							return visit("/app/people", true)
+							return Message.Go({ to: "/app/people", replace: true })
 						break
 					case "Import":
 						await restoreBackup(me, JSON.parse(await action.file.text()))
-						return visit("/app/people")
+						return Message.Go({ to: "/app/people" })
 					case "Export":
 						await download(me)
 						break
@@ -402,7 +437,7 @@ export const open = Effect.gen(function* () {
 							throw new Error("Not a shared person")
 						removeCoListRefsById(root.people, action.id)
 						removeCoListRefsById(root.inactivePeople, action.id)
-						return visit("/app/people", true)
+						return Message.Go({ to: "/app/people", replace: true })
 					}
 					case "Revoke":
 					case "Access": {
@@ -441,7 +476,10 @@ export const open = Effect.gen(function* () {
 						localStorage.removeItem("tilly:pending-invite")
 						if (result.status === "revoked")
 							throw new Error("Invitation revoked")
-						return visit(`/app/people/${invite.personId}`, true)
+						return Message.Go({
+							to: `/app/people/${invite.personId}`,
+							replace: true,
+						})
 					}
 					case "Send":
 					case "Answer":

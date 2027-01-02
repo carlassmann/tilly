@@ -48,13 +48,26 @@ export function lines(messages: Iterable<string>, locale: string) {
 	return result
 }
 
+export function resetStaleChat(me: Account) {
+	let assistant = me.root.assistant
+	if (
+		!assistant?.submittedAt ||
+		Date.now() - assistant.submittedAt.getTime() < 30 * 60_000
+	)
+		return
+	assistant.$jazz.set("submittedAt", undefined)
+	assistant.$jazz.set("abortRequestedAt", undefined)
+}
+
 export async function chat(
 	me: Account,
 	a: Extract<Action, { _tag: "Send" | "Answer" | "Clear" | "Stop" }>,
 ) {
 	const { root } = me
+	resetStaleChat(me)
 	if (a._tag === "Stop") {
-		root.assistant?.$jazz.set("abortRequestedAt", new Date())
+		if (root.assistant?.submittedAt)
+			root.assistant.$jazz.set("abortRequestedAt", new Date())
 		return
 	}
 	if (a._tag === "Clear") {
@@ -78,15 +91,23 @@ export async function chat(
 		if (index === undefined) history.$jazz.push(JSON.stringify(msg))
 		else history.$jazz.set(index, JSON.stringify(msg))
 		assistant.$jazz.set("abortRequestedAt", undefined)
-		assistant.$jazz.set("submittedAt", new Date())
+		let submitted = new Date()
+		assistant.$jazz.set("submittedAt", submitted)
 		try {
 			await me.$jazz.waitForAllCoValuesSync()
+			if (assistant.submittedAt?.getTime() !== submitted.getTime()) return
+			if (assistant.abortRequestedAt) {
+				assistant.$jazz.set("submittedAt", undefined)
+				assistant.$jazz.set("abortRequestedAt", undefined)
+				return
+			}
 			const response = await fetch("/api/chat", { method: "POST" })
 			if (!response.ok) throw new Error(await response.text())
 			// The response holds the request worker open; Jazz delivers the tokens.
 			void response.text().catch(() => undefined)
 		} catch (error) {
-			assistant.$jazz.set("submittedAt", undefined)
+			if (assistant.submittedAt?.getTime() === submitted.getTime())
+				assistant.$jazz.set("submittedAt", undefined)
 			throw error
 		}
 	}

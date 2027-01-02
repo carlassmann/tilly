@@ -72,6 +72,7 @@ async function togglePin(
 	await row.scrollIntoViewIfNeeded()
 	await row.click()
 	await row.getByTestId(testIds.note.pinButton).click()
+	await expect(row.getByTestId(testIds.note.content)).toHaveText(/^★ /)
 	return { ok: true as const, id: args.noteId }
 }
 
@@ -85,6 +86,7 @@ async function deleteNote(
 	await row.scrollIntoViewIfNeeded()
 	await row.click()
 	await row.getByTestId(testIds.note.deleteButton).click()
+	await expect(row).toHaveCount(0)
 	return { ok: true as const, id: args.noteId }
 }
 
